@@ -1,0 +1,187 @@
+﻿
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
+const TOKEN_KEY = "appzeon_token";
+
+export function getToken() {
+  if (typeof window === "undefined") return null;
+  return sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function saveToken(token) {
+  if (typeof window !== "undefined" && token) {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  }
+}
+
+export function clearToken() {
+  if (typeof window !== "undefined") {
+    sessionStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export async function apiRequest(endpoint, options = {}) {
+  const token = getToken();
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+
+  const headers = {
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers,
+  });
+
+  if (response.status === 204) return null;
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    let message = data.detail || data.message || "Request failed";
+    if (Array.isArray(message)) {
+      message = message.map((item) => item.msg || JSON.stringify(item)).join(", ");
+    }
+    throw new Error(message);
+  }
+
+  return data;
+}
+
+// Authentication
+export async function loginUser(credentials) {
+  const result = await apiRequest("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify(credentials),
+  });
+
+  const token = result.access_token || result.token || result.accessToken;
+  if (token) saveToken(token);
+
+  return result;
+}
+
+export function registerUser(userData) {
+  return apiRequest("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify(userData),
+  });
+}
+
+export function getCurrentUser(token) {
+  return apiRequest("/api/auth/me", {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+}
+
+// Dashboard
+export function getDashboard() {
+  return apiRequest("/api/dashboard/summary");
+}
+
+// Admin users
+export function getUsers(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiRequest(`/api/admin/users${query ? `?${query}` : ""}`);
+}
+
+export function createUser(userData) {
+  return apiRequest("/api/admin/users", {
+    method: "POST",
+    body: JSON.stringify(userData),
+  });
+}
+
+export function updateUser(userId, userData) {
+  return apiRequest(`/api/admin/users/${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify(userData),
+  });
+}
+
+// Projects
+export function getProjects(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiRequest(`/api/projects/${query ? `?${query}` : ""}`);
+}
+export function getProjectDevelopers(projectId) {
+  return apiRequest(`/api/projects/${projectId}/developers`);
+}
+
+export function createProject(projectData) {
+  return apiRequest("/api/projects/", {
+    method: "POST",
+    body: JSON.stringify(projectData),
+  });
+}
+
+export function updateProject(projectId, projectData) {
+  return apiRequest(`/api/projects/${projectId}`, {
+    method: "PATCH",
+    body: JSON.stringify(projectData),
+  });
+}
+
+export function deleteProject(projectId) {
+  return apiRequest(`/api/projects/${projectId}`, {
+    method: "DELETE",
+  });
+}
+
+// Tasks
+export function getTasks(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiRequest(`/api/tasks/${query ? `?${query}` : ""}`);
+}
+
+export function createTask(taskData) {
+  return apiRequest("/api/tasks/", {
+    method: "POST",
+    body: JSON.stringify(taskData),
+  });
+}
+
+export function updateTask(taskId, taskData) {
+  return apiRequest(`/api/tasks/${taskId}`, {
+    method: "PATCH",
+    body: JSON.stringify(taskData),
+  });
+}
+
+export function deleteTask(taskId) {
+  return apiRequest(`/api/tasks/${taskId}`, {
+    method: "DELETE",
+  });
+}
+
+export function submitTaskForReview(taskId) {
+  return apiRequest(`/api/tasks/${taskId}/submit-review`, {
+    method: "POST",
+  });
+}
+
+// Comments
+export function getComments(taskId) {
+  return apiRequest(`/api/tasks/${taskId}/comments`);
+}
+
+export function addComment(taskId, content) {
+  return apiRequest(`/api/tasks/${taskId}/comments`, {
+    method: "POST",
+    body: JSON.stringify(
+      typeof content === "string" ? { content } : content
+    ),
+  });
+}
+
+// Activity
+export function getActivity(params = {}) {
+  const query = new URLSearchParams(params).toString();
+  return apiRequest(`/api/activity/${query ? `?${query}` : ""}`);
+}
+
+export { API_BASE_URL };

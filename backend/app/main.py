@@ -1,0 +1,71 @@
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+# Authentication and user management
+from app.routes.auth import router as auth_router
+from app.routes.admin import router as admin_router
+
+# Project and task management
+from app.routes.projects import router as projects_router
+from app.routes.tasks import router as tasks_router
+
+# Collaboration and analytics
+from app.routes.comments import router as comments_router
+from app.routes.dashboard import router as dashboard_router
+from app.routes.activity import router as activity_router
+
+
+app = FastAPI(
+    title="APPZEON Project Management API",
+    description=(
+        "Project and Team Management Platform "
+        "with JWT Authentication, Role-Based Access Control, "
+        "Project Management, Task Management, Comments, "
+        "Activity History and Dashboard Analytics."
+    ),
+    version="1.0.0",
+)
+
+
+# Frontend connection
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# Register API routers
+app.include_router(auth_router)
+app.include_router(admin_router)
+app.include_router(projects_router)
+app.include_router(tasks_router)
+app.include_router(comments_router)
+app.include_router(dashboard_router)
+app.include_router(activity_router)
+
+
+# Root endpoint
+@app.get("/", tags=["System"])
+def home():
+    return {
+        "application": "APPZEON",
+        "message": "APPZEON Backend is running!",
+        "status": "success",
+        "version": "1.0.0",
+    }
+
+
+# Health check endpoint
+@app.get("/health", tags=["System"])
+def health_check():
+    return {
+        "application": "APPZEON",
+        "status": "healthy",
+    }

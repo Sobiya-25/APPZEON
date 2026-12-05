@@ -1,0 +1,987 @@
+
+from datetime import date, datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models.entities import (
+    ActivityLog,
+    Project,
+    ProjectMember,
+    Task,
+    User,
+)
+from app.routes.auth import get_current_user
+from app.schemas.task import (
+    TaskCreateRequest,
+    TaskResponse,
+    TaskUpdateRequest,
+)
+
+router = APIRouter(
+    prefix="/api/tasks",
+    tags=["Task Management"],
+)
+
+VALID_PRIORITIES = {
+    "low",
+    "medium",
+    "high",
+    "critical",
+}
+
+VALID_STATUSES = {
+    "pending",
+    "in_progress",
+    "in_review",
+    "completed",
+}
+
+
+# ---------------------------------------------------------
+# ACTIVITY LOG
+# ---------------------------------------------------------
+
+def log_task_activity(
+    db: Session,
+    user_id: str,
+    action: str,
+    task: Task,
+    details: str,
+):
+    db.add(
+        ActivityLog(
+            user_id=user_id,
+            action=action,
+            entity_type="task",
+            entity_id=task.id,
+            details=details,
+        )
+    )
+
+
+# ---------------------------------------------------------
+# TASK RESPONSE
+# ---------------------------------------------------------
+
+def task_to_response(
+    db: Session,
+    task: Task,
+) -> TaskResponse:
+
+    today = date.today()
+
+    assignee = db.get(
+        User,
+        task.assigned_to,
+    )
+
+    return TaskResponse(
+        id=task.id,
+        project_id=task.project_id,
+        title=task.title,
+        description=task.description or "",
+        assigned_to=task.assigned_to,
+        assigned_to_name=(
+            assignee.full_name
+            if assignee
+            else "Unknown Developer"
+        ),
+        assigned_to_email=(
+            assignee.email
+            if assignee
+            else ""
+        ),
+        created_by=task.created_by,
+        priority=task.priority,
+        status=task.status,
+        start_date=task.start_date,
+        due_date=task.due_date,
+        submitted_for_review=task.submitted_for_review,
+        progress=task.progress,
+        created_at=task.created_at,
+        updated_at=task.updated_at,
+        is_overdue=(
+            task.due_date is not None
+            and task.due_date < today
+            and task.status != "completed"
+        ),
+    )
+
+
+# ---------------------------------------------------------
+# PROJECT ACCESS
+# ---------------------------------------------------------
+
+def get_project_for_user(
+    db: Session,
+    project_id: str,
+    user: User,
+) -> Project:
+
+    project = db.get(
+        Project,
+        project_id,
+    )
+
+    if project is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found.",
+        )
+
+    if user.role == "admin":
+        return project
+
+    if (
+        user.role == "project_manager"
+        and project.manager_id == user.id
+    ):
+        return project
+
+    if user.role == "developer":
+        membership = db.scalar(
+            select(ProjectMember).where(
+                ProjectMember.project_id == project.id,
+                ProjectMember.developer_id == user.id,
+            )
+        )
+
+        if membership:
+            return project
+
+    raise HTTPException(
+        status_code=404,
+        detail="Project not found.",
+    )
+
+
+# ---------------------------------------------------------
+# VALIDATE DEVELOPER AND AUTOMATICALLY ADD MEMBERSHIP
+# ---------------------------------------------------------
+
+def validate_and_add_project_member(
+    db: Session,
+    project_id: str,
+    developer_id: str,
+):
+    developer = db.get(
+        User,
+        developer_id,
+    )
+
+    if (
+        developer is None
+        or not developer.is_active
+        or developer.role != "developer"
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Assigned user must be an active Developer.",
+        )
+
+    membership = db.scalar(
+        select(ProjectMember).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.developer_id == developer_id,
+        )
+    )
+
+    # Add membership only when it does not already exist.
+    # Never delete or replace existing project memberships.
+    if membership is None:
+        db.add(
+            ProjectMember(
+                project_id=project_id,
+                developer_id=developer_id,
+            )
+        )
+        db.flush()
+
+    return developer
+
+
+# ---------------------------------------------------------
+# TASK ACCESS
+# Admin: all tasks
+# Project Manager: tasks in assigned projects
+# Developer: own assigned tasks only
+# ---------------------------------------------------------
+
+def get_task_for_user(
+    db: Session,
+    task_id: str,
+    user: User,
+) -> Task:
+
+    task = db.get(
+        Task,
+        task_id,
+    )
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found.",
+        )
+
+    if user.role == "admin":
+        return task
+
+    project = db.get(
+        Project,
+        task.project_id,
+    )
+
+    if project is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found.",
+        )
+
+    if (
+        user.role == "project_manager"
+        and project.manager_id == user.id
+    ):
+        return task
+
+    if (
+        user.role == "developer"
+        and task.assigned_to == user.id
+    ):
+        return task
+
+    raise HTTPException(
+        status_code=404,
+        detail="Task not found.",
+    )
+
+
+# ---------------------------------------------------------
+# ROLE PERMISSION
+# Only Project Managers manage tasks.
+# Admin has read-only task access under the assessment.
+# ---------------------------------------------------------
+
+def require_project_manager(user: User):
+    if user.role != "project_manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Only Project Managers can manage and assign tasks.",
+        )
+
+
+# ---------------------------------------------------------
+# TASK DATE VALIDATION
+# ---------------------------------------------------------
+
+def validate_task_dates(
+    start_date: date | None,
+    due_date: date | None,
+):
+    if (
+        start_date is not None
+        and due_date is not None
+        and due_date < start_date
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Due date cannot be earlier than start date.",
+        )
+
+
+# ---------------------------------------------------------
+# USER NAME HELPER
+# ---------------------------------------------------------
+
+def get_user_name(
+    db: Session,
+    user_id: str | None,
+) -> str:
+
+    if not user_id:
+        return "Unassigned"
+
+    user = db.get(
+        User,
+        user_id,
+    )
+
+    return (
+        user.full_name
+        if user
+        else "Unknown User"
+    )
+
+
+# ---------------------------------------------------------
+# LIST TASKS
+# Admin: all tasks
+# Project Manager: tasks from assigned projects
+# Developer: own assigned tasks only
+# ---------------------------------------------------------
+
+@router.get(
+    "/",
+    response_model=list[TaskResponse],
+)
+def list_tasks(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    search: str | None = None,
+    project_id: str | None = None,
+    assigned_to: str | None = None,
+    task_status: str | None = Query(
+        default=None,
+        alias="status",
+    ),
+    priority: str | None = None,
+    overdue: bool | None = None,
+    sort_by_due_date: bool = False,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+
+    query = select(Task)
+
+    if current_user.role == "project_manager":
+
+        query = query.join(
+            Project,
+            Project.id == Task.project_id,
+        ).where(
+            Project.manager_id == current_user.id
+        )
+
+    elif current_user.role == "developer":
+
+        query = query.where(
+            Task.assigned_to == current_user.id
+        )
+
+    elif current_user.role != "admin":
+
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to view tasks.",
+        )
+
+    if project_id:
+        query = query.where(
+            Task.project_id == project_id
+        )
+
+    if assigned_to:
+
+        if (
+            current_user.role == "developer"
+            and assigned_to != current_user.id
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="You can only view your own tasks.",
+            )
+
+        query = query.where(
+            Task.assigned_to == assigned_to
+        )
+
+    if search and search.strip():
+        query = query.where(
+            Task.title.ilike(
+                f"%{search.strip()}%"
+            )
+        )
+
+    if task_status:
+
+        if task_status not in VALID_STATUSES:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid task status.",
+            )
+
+        query = query.where(
+            Task.status == task_status
+        )
+
+    if priority:
+
+        if priority not in VALID_PRIORITIES:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid task priority.",
+            )
+
+        query = query.where(
+            Task.priority == priority
+        )
+
+    if overdue is True:
+
+        query = query.where(
+            Task.due_date < date.today(),
+            Task.status != "completed",
+        )
+
+    elif overdue is False:
+
+        query = query.where(
+            (Task.due_date >= date.today())
+            | (Task.due_date.is_(None))
+            | (Task.status == "completed")
+        )
+
+    if sort_by_due_date:
+
+        query = query.order_by(
+            Task.due_date.asc().nullslast()
+        )
+
+    else:
+
+        query = query.order_by(
+            Task.created_at.desc()
+        )
+
+    tasks = db.scalars(
+        query.offset(skip).limit(limit)
+    ).all()
+
+    return [
+        task_to_response(db, task)
+        for task in tasks
+    ]
+
+
+# ---------------------------------------------------------
+# CREATE TASK
+# Project Manager only.
+# Automatically creates project membership if necessary.
+# ---------------------------------------------------------
+
+@router.post(
+    "/",
+    response_model=TaskResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_task(
+    data: TaskCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+
+    try:
+        require_project_manager(current_user)
+
+        project = get_project_for_user(
+            db,
+            data.project_id,
+            current_user,
+        )
+
+        validate_task_dates(
+            data.start_date,
+            data.due_date,
+        )
+
+        developer = validate_and_add_project_member(
+            db,
+            project.id,
+            data.assigned_to,
+        )
+
+        if data.priority not in VALID_PRIORITIES:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid task priority.",
+            )
+
+        task = Task(
+            project_id=project.id,
+            title=data.title,
+            description=data.description,
+            assigned_to=developer.id,
+            created_by=current_user.id,
+            priority=data.priority,
+            status="pending",
+            start_date=data.start_date,
+            due_date=data.due_date,
+            submitted_for_review=False,
+            progress=0,
+        )
+
+        db.add(task)
+        db.flush()
+
+        log_task_activity(
+            db,
+            current_user.id,
+            "task_created",
+            task,
+            (
+                f"Created task '{task.title}' "
+                f"and assigned it to {developer.full_name}."
+            ),
+        )
+
+        db.commit()
+        db.refresh(task)
+
+        return task_to_response(
+            db,
+            task,
+        )
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Database error while creating task.",
+        ) from exc
+
+
+# ---------------------------------------------------------
+# GET SINGLE TASK
+# ---------------------------------------------------------
+
+@router.get(
+    "/{task_id}",
+    response_model=TaskResponse,
+)
+def get_task(
+    task_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+
+    task = get_task_for_user(
+        db,
+        task_id,
+        current_user,
+    )
+
+    return task_to_response(
+        db,
+        task,
+    )
+
+
+# ---------------------------------------------------------
+# UPDATE TASK
+#
+# Project Manager:
+#   Update task details, assignment, priority, deadline,
+#   progress and review outcome.
+#
+# Developer:
+#   Update own task status and progress only.
+# ---------------------------------------------------------
+
+@router.patch(
+    "/{task_id}",
+    response_model=TaskResponse,
+)
+def update_task(
+    task_id: str,
+    data: TaskUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+
+    try:
+        task = get_task_for_user(
+            db,
+            task_id,
+            current_user,
+        )
+
+        fields = data.model_fields_set
+
+        if not fields:
+            raise HTTPException(
+                status_code=400,
+                detail="Provide at least one field to update.",
+            )
+
+        old_status = task.status
+        old_priority = task.priority
+        old_assigned_to = task.assigned_to
+        old_title = task.title
+
+        # ---------------------------------------------
+        # DEVELOPER PERMISSIONS
+        # ---------------------------------------------
+
+        if current_user.role == "developer":
+
+            allowed_fields = {
+                "status",
+                "progress",
+            }
+
+            if not fields.issubset(allowed_fields):
+                raise HTTPException(
+                    status_code=403,
+                    detail=(
+                        "Developers can only update "
+                        "their task status and progress."
+                    ),
+                )
+
+            if task.status == "completed":
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Completed tasks cannot be changed "
+                        "by Developers."
+                    ),
+                )
+
+            if (
+                "status" in fields
+                and data.status not in {
+                    "pending",
+                    "in_progress",
+                }
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        "Developers can set status to Pending "
+                        "or In Progress. Use Submit for Review "
+                        "to submit a task."
+                    ),
+                )
+
+            if (
+                "progress" in fields
+                and data.progress is not None
+            ):
+                task.progress = data.progress
+
+            if (
+                "status" in fields
+                and data.status is not None
+            ):
+                task.status = data.status
+
+        # ---------------------------------------------
+        # PROJECT MANAGER PERMISSIONS
+        # ---------------------------------------------
+
+        elif current_user.role == "project_manager":
+
+            require_project_manager(current_user)
+
+            if "assigned_to" in fields:
+
+                if not data.assigned_to:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Assigned Developer cannot be empty.",
+                    )
+
+                # Automatically add the developer to
+                # project membership if they are not a member.
+                validate_and_add_project_member(
+                    db,
+                    task.project_id,
+                    data.assigned_to,
+                )
+
+            if (
+                "priority" in fields
+                and data.priority not in VALID_PRIORITIES
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Invalid task priority.",
+                )
+
+            if (
+                "status" in fields
+                and data.status not in VALID_STATUSES
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Invalid task status.",
+                )
+
+            new_start = (
+                data.start_date
+                if "start_date" in fields
+                else task.start_date
+            )
+
+            new_due = (
+                data.due_date
+                if "due_date" in fields
+                else task.due_date
+            )
+
+            validate_task_dates(
+                new_start,
+                new_due,
+            )
+
+            editable_fields = (
+                "title",
+                "description",
+                "assigned_to",
+                "priority",
+                "status",
+                "start_date",
+                "due_date",
+                "progress",
+            )
+
+            for field in editable_fields:
+
+                if field in fields:
+
+                    value = getattr(
+                        data,
+                        field,
+                    )
+
+                    if field == "description" and value is None:
+                        value = ""
+
+                    if value is not None:
+                        setattr(
+                            task,
+                            field,
+                            value,
+                        )
+
+            if task.status == "completed":
+                task.progress = 100
+                task.submitted_for_review = False
+
+            elif task.status != "in_review":
+                task.submitted_for_review = False
+
+        else:
+
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have permission to update tasks.",
+            )
+
+        task.updated_at = datetime.now(timezone.utc)
+
+        # ---------------------------------------------
+        # ACTIVITY HISTORY
+        # ---------------------------------------------
+
+        changes = []
+
+        if old_title != task.title:
+            changes.append(
+                f"Title changed from '{old_title}' to '{task.title}'"
+            )
+
+        if old_status != task.status:
+            changes.append(
+                f"Status changed from '{old_status}' to '{task.status}'"
+            )
+
+        if old_priority != task.priority:
+            changes.append(
+                f"Priority changed from '{old_priority}' to '{task.priority}'"
+            )
+
+        if old_assigned_to != task.assigned_to:
+
+            old_name = get_user_name(
+                db,
+                old_assigned_to,
+            )
+
+            new_name = get_user_name(
+                db,
+                task.assigned_to,
+            )
+
+            changes.append(
+                f"Developer reassigned from {old_name} to {new_name}"
+            )
+
+        other_fields = fields - {
+            "title",
+            "status",
+            "priority",
+            "assigned_to",
+        }
+
+        if other_fields:
+            changes.append(
+                "Updated fields: "
+                + ", ".join(sorted(other_fields))
+            )
+
+        details = (
+            "; ".join(changes)
+            if changes
+            else f"Updated task '{task.title}'."
+        )
+
+        log_task_activity(
+            db,
+            current_user.id,
+            "task_updated",
+            task,
+            details,
+        )
+
+        db.commit()
+        db.refresh(task)
+
+        return task_to_response(
+            db,
+            task,
+        )
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Database error while updating task.",
+        ) from exc
+
+
+# ---------------------------------------------------------
+# SUBMIT TASK FOR REVIEW
+# Developer only.
+# ---------------------------------------------------------
+
+@router.post(
+    "/{task_id}/submit-review",
+    response_model=TaskResponse,
+)
+def submit_task_for_review(
+    task_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+
+    try:
+        if current_user.role != "developer":
+            raise HTTPException(
+                status_code=403,
+                detail="Only Developers can submit tasks for review.",
+            )
+
+        task = get_task_for_user(
+            db,
+            task_id,
+            current_user,
+        )
+
+        if task.status == "completed":
+            raise HTTPException(
+                status_code=400,
+                detail="Completed tasks cannot be submitted again.",
+            )
+
+        if task.status == "in_review":
+            raise HTTPException(
+                status_code=400,
+                detail="This task has already been submitted for review.",
+            )
+
+        task.status = "in_review"
+        task.submitted_for_review = True
+        task.updated_at = datetime.now(timezone.utc)
+
+        log_task_activity(
+            db,
+            current_user.id,
+            "task_submitted_for_review",
+            task,
+            f"Submitted task '{task.title}' for review.",
+        )
+
+        db.commit()
+        db.refresh(task)
+
+        return task_to_response(
+            db,
+            task,
+        )
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Database error while submitting task for review.",
+        ) from exc
+
+
+# ---------------------------------------------------------
+# DELETE TASK
+# Project Manager only.
+# ---------------------------------------------------------
+
+@router.delete(
+    "/{task_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_task(
+    task_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+
+    try:
+        require_project_manager(current_user)
+
+        task = get_task_for_user(
+            db,
+            task_id,
+            current_user,
+        )
+
+        log_task_activity(
+            db,
+            current_user.id,
+            "task_deleted",
+            task,
+            f"Deleted task '{task.title}'.",
+        )
+
+        db.delete(task)
+        db.commit()
+
+        return None
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=500,
+            detail="Database error while deleting task.",
+        ) from exc

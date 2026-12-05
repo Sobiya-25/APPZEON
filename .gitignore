@@ -1,0 +1,72 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+venv/
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Next.js
+frontend/.next/
+frontend/node_modules/
+frontend/out/
+frontend/.vercel/
+
+# Build output
+dist/
+build/
+
+# Logs and process files
+*.log
+*.pid
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local environments and secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+frontend/.env.local
+frontend/.env.*
+
+# Python environments and caches
+venv/
+.venv/
+**/venv/
+**/.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Next.js generated files
+frontend/.next/
+frontend/node_modules/
+
+# Local backups and private context
+backup_before_backend_update_20261204_145842/
+backup_task_api_20261204_183452/
+appzeon_context.txt
+context_dump.txt
+
+# Local logs and process files
+logs/
+.appzeon-pids/
+
+!frontend/.env.example
+
+*.backup
