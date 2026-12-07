@@ -107,5 +107,3 @@ Use appropriate indexes on frequently queried relationship and filtering columns
 - Protected API endpoints.
 - Authorization checks for private task access.
 
-## Submission
-Include the frontend and backend source code, dependency files, environment example, screenshots, test results and application demonstration video.
