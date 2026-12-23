@@ -1,7 +1,7 @@
-﻿# APPZEON – Project and Team Management Platform
+﻿# TASKORA – Project and Team Management Platform
 
 ## Overview
-APPZEON is a role-based project and team management application.
+TASKORA is a role-based project and team management application.
 
 ### Technology Stack
 - Frontend: Next.js, React, JavaScript, HTML5, CSS3
