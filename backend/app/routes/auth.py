@@ -62,14 +62,20 @@ def register(
     try:
         db.commit()
         db.refresh(user)
+
     except IntegrityError:
         db.rollback()
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="An account with this email already exists.",
         )
 
-    token = create_access_token(user.id, user.role)
+    token = create_access_token(
+        user.id,
+        user.role,
+        user.token_version,
+    )
 
     return TokenResponse(
         access_token=token,
@@ -93,7 +99,10 @@ def login(
 
     if (
         user is None
-        or not verify_password(data.password, user.password_hash)
+        or not verify_password(
+            data.password,
+            user.password_hash,
+        )
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -106,7 +115,11 @@ def login(
             detail="This account has been deactivated.",
         )
 
-    token = create_access_token(user.id, user.role)
+    token = create_access_token(
+        user.id,
+        user.role,
+        user.token_version,
+    )
 
     return TokenResponse(
         access_token=token,
@@ -118,6 +131,7 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: Session = Depends(get_db),
 ) -> User:
+
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -126,7 +140,10 @@ def get_current_user(
         )
 
     try:
-        payload = decode_access_token(credentials.credentials)
+        payload = decode_access_token(
+            credentials.credentials
+        )
+
         user_id = payload.get("sub")
 
         if not user_id:
@@ -150,6 +167,13 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account not found or inactive.",
+        )
+
+    if payload.get("ver") != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user

@@ -1,4 +1,4 @@
-
+import logging
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.entities import (
     ActivityLog,
+    Notification,
     Project,
     ProjectMember,
     Task,
@@ -20,6 +21,8 @@ from app.schemas.task import (
     TaskResponse,
     TaskUpdateRequest,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/tasks",
@@ -42,6 +45,30 @@ VALID_STATUSES = {
 
 
 # ---------------------------------------------------------
+# ROLE PERMISSIONS
+# ---------------------------------------------------------
+
+def require_project_manager(user: User):
+    if user.role != "project_manager":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only Project Managers can manage tasks.",
+        )
+
+
+def require_task_view_access(user: User):
+    if user.role not in {
+        "admin",
+        "project_manager",
+        "developer",
+    }:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view tasks.",
+        )
+
+
+# ---------------------------------------------------------
 # ACTIVITY LOG
 # ---------------------------------------------------------
 
@@ -60,6 +87,87 @@ def log_task_activity(
             entity_id=task.id,
             details=details,
         )
+    )
+
+
+# ---------------------------------------------------------
+# TASK NOTIFICATIONS
+# Add to the current transaction; the calling route commits.
+# ---------------------------------------------------------
+
+def add_task_notification(
+    db: Session,
+    task: Task,
+    sender: User,
+    recipient_id: str,
+    expected_role: str,
+    notification_type: str,
+    title: str,
+    message: str,
+) -> None:
+    recipient = db.get(User, recipient_id)
+
+    if (
+        recipient is None
+        or not recipient.is_active
+        or recipient.role != expected_role
+        or recipient.id == sender.id
+    ):
+        return
+
+    db.add(
+        Notification(
+            recipient_id=recipient.id,
+            sender_id=sender.id,
+            project_id=task.project_id,
+            task_id=task.id,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+        )
+    )
+
+
+def notify_project_manager(
+    db: Session,
+    task: Task,
+    sender: User,
+    notification_type: str,
+    title: str,
+    message: str,
+) -> None:
+    project = db.get(Project, task.project_id)
+
+    if project is not None:
+        add_task_notification(
+            db,
+            task,
+            sender,
+            project.manager_id,
+            "project_manager",
+            notification_type,
+            title,
+            message,
+        )
+
+
+def notify_assigned_developer(
+    db: Session,
+    task: Task,
+    sender: User,
+    notification_type: str,
+    title: str,
+    message: str,
+) -> None:
+    add_task_notification(
+        db,
+        task,
+        sender,
+        task.assigned_to,
+        "developer",
+        notification_type,
+        title,
+        message,
     )
 
 
@@ -114,6 +222,8 @@ def task_to_response(
 
 # ---------------------------------------------------------
 # PROJECT ACCESS
+# Project Manager: assigned projects only.
+# Developer: projects where they are members.
 # ---------------------------------------------------------
 
 def get_project_for_user(
@@ -129,12 +239,9 @@ def get_project_for_user(
 
     if project is None:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found.",
         )
-
-    if user.role == "admin":
-        return project
 
     if (
         user.role == "project_manager"
@@ -143,6 +250,7 @@ def get_project_for_user(
         return project
 
     if user.role == "developer":
+
         membership = db.scalar(
             select(ProjectMember).where(
                 ProjectMember.project_id == project.id,
@@ -154,13 +262,13 @@ def get_project_for_user(
             return project
 
     raise HTTPException(
-        status_code=404,
+        status_code=status.HTTP_404_NOT_FOUND,
         detail="Project not found.",
     )
 
 
 # ---------------------------------------------------------
-# VALIDATE DEVELOPER AND AUTOMATICALLY ADD MEMBERSHIP
+# VALIDATE DEVELOPER AND ADD PROJECT MEMBERSHIP
 # ---------------------------------------------------------
 
 def validate_and_add_project_member(
@@ -168,6 +276,7 @@ def validate_and_add_project_member(
     project_id: str,
     developer_id: str,
 ):
+
     developer = db.get(
         User,
         developer_id,
@@ -179,7 +288,7 @@ def validate_and_add_project_member(
         or developer.role != "developer"
     ):
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Assigned user must be an active Developer.",
         )
 
@@ -190,8 +299,6 @@ def validate_and_add_project_member(
         )
     )
 
-    # Add membership only when it does not already exist.
-    # Never delete or replace existing project memberships.
     if membership is None:
         db.add(
             ProjectMember(
@@ -199,6 +306,7 @@ def validate_and_add_project_member(
                 developer_id=developer_id,
             )
         )
+
         db.flush()
 
     return developer
@@ -206,72 +314,60 @@ def validate_and_add_project_member(
 
 # ---------------------------------------------------------
 # TASK ACCESS
-# Admin: all tasks
-# Project Manager: tasks in assigned projects
-# Developer: own assigned tasks only
+#
+# Admin: View all tasks (READ ONLY).
+# Project Manager: Tasks in assigned projects.
+# Developer: Own assigned tasks only.
 # ---------------------------------------------------------
 
 def get_task_for_user(
     db: Session,
     task_id: str,
     user: User,
+    *,
+    for_update: bool = False,
 ) -> Task:
+
+    require_task_view_access(user)
 
     task = db.get(
         Task,
         task_id,
+        with_for_update=for_update,
     )
 
     if task is None:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Task not found.",
         )
 
+    # Admin can view every task but cannot modify it.
     if user.role == "admin":
         return task
 
-    project = db.get(
-        Project,
-        task.project_id,
-    )
+    if user.role == "project_manager":
 
-    if project is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Task not found.",
+        project = db.get(
+            Project,
+            task.project_id,
         )
 
-    if (
-        user.role == "project_manager"
-        and project.manager_id == user.id
-    ):
-        return task
+        if (
+            project is not None
+            and project.manager_id == user.id
+        ):
+            return task
 
-    if (
-        user.role == "developer"
-        and task.assigned_to == user.id
-    ):
-        return task
+    elif user.role == "developer":
+
+        if task.assigned_to == user.id:
+            return task
 
     raise HTTPException(
-        status_code=404,
+        status_code=status.HTTP_404_NOT_FOUND,
         detail="Task not found.",
     )
-
-
-# ---------------------------------------------------------
-# ROLE PERMISSION
-# Only Project Managers manage tasks.
-# Admin has read-only task access under the assessment.
-# ---------------------------------------------------------
-
-def require_project_manager(user: User):
-    if user.role != "project_manager":
-        raise HTTPException(
-            status_code=403,
-            detail="Only Project Managers can manage and assign tasks.",
-        )
 
 
 # ---------------------------------------------------------
@@ -282,13 +378,14 @@ def validate_task_dates(
     start_date: date | None,
     due_date: date | None,
 ):
+
     if (
         start_date is not None
         and due_date is not None
         and due_date < start_date
     ):
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Due date cannot be earlier than start date.",
         )
 
@@ -319,9 +416,10 @@ def get_user_name(
 
 # ---------------------------------------------------------
 # LIST TASKS
-# Admin: all tasks
-# Project Manager: tasks from assigned projects
-# Developer: own assigned tasks only
+#
+# Admin: All tasks (READ ONLY).
+# Project Manager: Tasks from assigned projects.
+# Developer: Own assigned tasks.
 # ---------------------------------------------------------
 
 @router.get(
@@ -345,9 +443,15 @@ def list_tasks(
     current_user: User = Depends(get_current_user),
 ):
 
+    require_task_view_access(current_user)
+
     query = select(Task)
 
-    if current_user.role == "project_manager":
+    # Admin can see all task records.
+    if current_user.role == "admin":
+        pass
+
+    elif current_user.role == "project_manager":
 
         query = query.join(
             Project,
@@ -362,13 +466,6 @@ def list_tasks(
             Task.assigned_to == current_user.id
         )
 
-    elif current_user.role != "admin":
-
-        raise HTTPException(
-            status_code=403,
-            detail="You do not have permission to view tasks.",
-        )
-
     if project_id:
         query = query.where(
             Task.project_id == project_id
@@ -381,7 +478,7 @@ def list_tasks(
             and assigned_to != current_user.id
         ):
             raise HTTPException(
-                status_code=403,
+                status_code=status.HTTP_403_FORBIDDEN,
                 detail="You can only view your own tasks.",
             )
 
@@ -390,6 +487,7 @@ def list_tasks(
         )
 
     if search and search.strip():
+
         query = query.where(
             Task.title.ilike(
                 f"%{search.strip()}%"
@@ -400,7 +498,7 @@ def list_tasks(
 
         if task_status not in VALID_STATUSES:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid task status.",
             )
 
@@ -412,7 +510,7 @@ def list_tasks(
 
         if priority not in VALID_PRIORITIES:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid task priority.",
             )
 
@@ -460,7 +558,6 @@ def list_tasks(
 # ---------------------------------------------------------
 # CREATE TASK
 # Project Manager only.
-# Automatically creates project membership if necessary.
 # ---------------------------------------------------------
 
 @router.post(
@@ -488,17 +585,17 @@ def create_task(
             data.due_date,
         )
 
+        if data.priority not in VALID_PRIORITIES:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invalid task priority.",
+            )
+
         developer = validate_and_add_project_member(
             db,
             project.id,
             data.assigned_to,
         )
-
-        if data.priority not in VALID_PRIORITIES:
-            raise HTTPException(
-                status_code=422,
-                detail="Invalid task priority.",
-            )
 
         task = Task(
             project_id=project.id,
@@ -528,6 +625,16 @@ def create_task(
             ),
         )
 
+        notify_assigned_developer(
+            db,
+            task,
+            current_user,
+            "task_assigned",
+            "New task assigned",
+            f"{current_user.full_name} assigned '{task.title}' "
+            f"to you in project '{project.name}'.",
+        )
+
         db.commit()
         db.refresh(task)
 
@@ -543,14 +650,21 @@ def create_task(
     except SQLAlchemyError as exc:
         db.rollback()
 
+        logger.exception(
+            "Database error while creating task."
+        )
+
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while creating task.",
         ) from exc
 
 
 # ---------------------------------------------------------
 # GET SINGLE TASK
+# Admin: All tasks (READ ONLY).
+# Project Manager: Assigned project tasks.
+# Developer: Own assigned tasks.
 # ---------------------------------------------------------
 
 @router.get(
@@ -578,12 +692,9 @@ def get_task(
 # ---------------------------------------------------------
 # UPDATE TASK
 #
-# Project Manager:
-#   Update task details, assignment, priority, deadline,
-#   progress and review outcome.
-#
-# Developer:
-#   Update own task status and progress only.
+# Admin: Forbidden.
+# Project Manager: Manage task details and review outcome.
+# Developer: Update own task status and progress only.
 # ---------------------------------------------------------
 
 @router.patch(
@@ -598,27 +709,37 @@ def update_task(
 ):
 
     try:
+        # Admin can pass the read check but is rejected
+        # before any task modification takes place.
+        if current_user.role == "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin has read-only access to tasks.",
+            )
+
         task = get_task_for_user(
             db,
             task_id,
             current_user,
+            for_update=True,
         )
 
         fields = data.model_fields_set
 
         if not fields:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Provide at least one field to update.",
             )
 
         old_status = task.status
+        old_progress = task.progress
         old_priority = task.priority
         old_assigned_to = task.assigned_to
         old_title = task.title
 
         # ---------------------------------------------
-        # DEVELOPER PERMISSIONS
+        # DEVELOPER UPDATE
         # ---------------------------------------------
 
         if current_user.role == "developer":
@@ -630,7 +751,7 @@ def update_task(
 
             if not fields.issubset(allowed_fields):
                 raise HTTPException(
-                    status_code=403,
+                    status_code=status.HTTP_403_FORBIDDEN,
                     detail=(
                         "Developers can only update "
                         "their task status and progress."
@@ -639,10 +760,16 @@ def update_task(
 
             if task.status == "completed":
                 raise HTTPException(
-                    status_code=400,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Completed tasks cannot be changed by Developers.",
+                )
+
+            if task.status == "in_review":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
                     detail=(
-                        "Completed tasks cannot be changed "
-                        "by Developers."
+                        "This task is awaiting Project Manager review. "
+                        "Wait for the review decision before updating it."
                     ),
                 )
 
@@ -654,7 +781,7 @@ def update_task(
                 }
             ):
                 raise HTTPException(
-                    status_code=422,
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail=(
                         "Developers can set status to Pending "
                         "or In Progress. Use Submit for Review "
@@ -675,7 +802,7 @@ def update_task(
                 task.status = data.status
 
         # ---------------------------------------------
-        # PROJECT MANAGER PERMISSIONS
+        # PROJECT MANAGER UPDATE
         # ---------------------------------------------
 
         elif current_user.role == "project_manager":
@@ -686,12 +813,10 @@ def update_task(
 
                 if not data.assigned_to:
                     raise HTTPException(
-                        status_code=422,
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                         detail="Assigned Developer cannot be empty.",
                     )
 
-                # Automatically add the developer to
-                # project membership if they are not a member.
                 validate_and_add_project_member(
                     db,
                     task.project_id,
@@ -703,7 +828,7 @@ def update_task(
                 and data.priority not in VALID_PRIORITIES
             ):
                 raise HTTPException(
-                    status_code=422,
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail="Invalid task priority.",
                 )
 
@@ -712,7 +837,7 @@ def update_task(
                 and data.status not in VALID_STATUSES
             ):
                 raise HTTPException(
-                    status_code=422,
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail="Invalid task status.",
                 )
 
@@ -770,10 +895,13 @@ def update_task(
             elif task.status != "in_review":
                 task.submitted_for_review = False
 
+            elif task.status == "in_review":
+                task.submitted_for_review = True
+
         else:
 
             raise HTTPException(
-                status_code=403,
+                status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have permission to update tasks.",
             )
 
@@ -843,6 +971,56 @@ def update_task(
             details,
         )
 
+        # Developer updates notify only the responsible project manager.
+        if current_user.role == "developer" and (
+            old_progress != task.progress
+            or old_status != task.status
+        ):
+            notify_project_manager(
+                db,
+                task,
+                current_user,
+                "task_progress",
+                "Task progress updated",
+                f"{current_user.full_name} updated '{task.title}' "
+                f"to {task.progress}% "
+                f"(status: {task.status.replace('_', ' ')}).",
+            )
+
+        # A reassignment goes to the new developer, not the previous one.
+        elif current_user.role == "project_manager":
+            if old_assigned_to != task.assigned_to:
+                notify_assigned_developer(
+                    db,
+                    task,
+                    current_user,
+                    "task_assigned",
+                    "Task assigned to you",
+                    f"{current_user.full_name} assigned '{task.title}' to you.",
+                )
+            elif old_status == "in_review" and task.status == "completed":
+                notify_assigned_developer(
+                    db,
+                    task,
+                    current_user,
+                    "review_feedback",
+                    "Task approved",
+                    f"{current_user.full_name} approved '{task.title}'.",
+                )
+            elif (
+                old_status == "in_review"
+                and task.status in {"pending", "in_progress"}
+            ):
+                notify_assigned_developer(
+                    db,
+                    task,
+                    current_user,
+                    "review_feedback",
+                    "Task returned for further work",
+                    f"{current_user.full_name} returned '{task.title}' "
+                    f"to {task.status.replace('_', ' ')}.",
+                )
+
         db.commit()
         db.refresh(task)
 
@@ -858,8 +1036,12 @@ def update_task(
     except SQLAlchemyError as exc:
         db.rollback()
 
+        logger.exception(
+            "Database error while updating task."
+        )
+
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while updating task.",
         ) from exc
 
@@ -882,7 +1064,7 @@ def submit_task_for_review(
     try:
         if current_user.role != "developer":
             raise HTTPException(
-                status_code=403,
+                status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only Developers can submit tasks for review.",
             )
 
@@ -890,17 +1072,18 @@ def submit_task_for_review(
             db,
             task_id,
             current_user,
+            for_update=True,
         )
 
         if task.status == "completed":
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Completed tasks cannot be submitted again.",
             )
 
         if task.status == "in_review":
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="This task has already been submitted for review.",
             )
 
@@ -914,6 +1097,15 @@ def submit_task_for_review(
             "task_submitted_for_review",
             task,
             f"Submitted task '{task.title}' for review.",
+        )
+
+        notify_project_manager(
+            db,
+            task,
+            current_user,
+            "task_review",
+            "Task submitted for review",
+            f"{current_user.full_name} submitted '{task.title}' for review.",
         )
 
         db.commit()
@@ -931,8 +1123,12 @@ def submit_task_for_review(
     except SQLAlchemyError as exc:
         db.rollback()
 
+        logger.exception(
+            "Database error while submitting task for review."
+        )
+
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while submitting task for review.",
         ) from exc
 
@@ -959,6 +1155,7 @@ def delete_task(
             db,
             task_id,
             current_user,
+            for_update=True,
         )
 
         log_task_activity(
@@ -981,7 +1178,11 @@ def delete_task(
     except SQLAlchemyError as exc:
         db.rollback()
 
+        logger.exception(
+            "Database error while deleting task."
+        )
+
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while deleting task.",
         ) from exc

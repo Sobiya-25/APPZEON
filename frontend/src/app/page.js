@@ -1,7 +1,7 @@
-﻿
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import NotificationCenter from "./NotificationCenter";
 import {
   Activity,
   AlertCircle,
@@ -264,7 +264,7 @@ function AuthScreen({ onAuthenticated }) {
             <div className="brand-mark">
               <FolderKanban size={25} />
             </div>
-            <span>APPZEON</span>
+            <span>TASKORA</span>
           </div>
 
           <div className="auth-visual-content">
@@ -298,7 +298,7 @@ function AuthScreen({ onAuthenticated }) {
           </div>
 
           <div className="visual-footer">
-            APPZEON · Project & Team Management
+            TASKORA · Project & Team Management
           </div>
         </aside>
 
@@ -307,7 +307,7 @@ function AuthScreen({ onAuthenticated }) {
             <div className="brand-mark">
               <FolderKanban size={23} />
             </div>
-            <span>APPZEON</span>
+            <span>TASKORA</span>
           </div>
 
           <div className="auth-form-wrap">
@@ -438,7 +438,7 @@ function AuthScreen({ onAuthenticated }) {
             </div>
 
             <p className="copyright">
-              © 2026 APPZEON. All rights reserved.
+              © 2026 TASKORA. All rights reserved.
             </p>
           </div>
         </section>
@@ -693,7 +693,7 @@ function DashboardView({ data, user, projects, tasks }) {
         <div className="panel-heading">
           <div>
             <h3>Recent tasks</h3>
-            <p>Your latest task activity</p>
+            <p>Latest task activity across your accessible workspace</p>
           </div>
         </div>
 
@@ -705,6 +705,8 @@ function DashboardView({ data, user, projects, tasks }) {
 
 /* ---------------- TASK TABLE ---------------- */
 
+
+
 function TaskTable({
   tasks,
   userRole,
@@ -712,6 +714,7 @@ function TaskTable({
   onReview,
   onApprove,
   onSendBack,
+  onReopen,
   onEdit,
   onDelete,
   onComments,
@@ -738,8 +741,8 @@ function TaskTable({
     );
   }
 
-  const isManager =
-    userRole === "admin" || userRole === "project_manager";
+  const isManager = userRole === "project_manager";
+  const isDeveloper = userRole === "developer";
 
   return (
     <div className="table-wrap">
@@ -856,36 +859,35 @@ function TaskTable({
                         </button>
                       )}
 
-                      {onStatus && (
-                        <select
-                          className="small-select"
-                          value={task.status}
-                          onChange={(e) =>
-                            onStatus(task, e.target.value)
-                          }
-                          aria-label="Change task status"
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="in_progress">In Progress</option>
-                          {isManager && (
-                            <>
-                              <option value="in_review">In Review</option>
-                              <option value="completed">Completed</option>
-                            </>
-                          )}
-                        </select>
-                      )}
+                      {isDeveloper &&
+                        onStatus &&
+                        ["pending", "in_progress"].includes(task.status) && (
+                          <select
+                            className="small-select"
+                            value={task.status}
+                            onChange={(e) =>
+                              onStatus(task, e.target.value)
+                            }
+                            aria-label="Change task status"
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                          </select>
+                        )}
 
-                      {onReview && task.status !== "completed" && (
-                        <button
-                          type="button"
-                          className="table-action"
-                          title="Submit for review"
-                          onClick={() => onReview(task)}
-                        >
-                          <Send size={16} />
-                        </button>
-                      )}
+                      {isDeveloper &&
+                        onReview &&
+                        task.status === "in_progress" && (
+                          <button
+                            type="button"
+                            className="table-action"
+                            title="Submit for review"
+                            onClick={() => onReview(task)}
+                          >
+                            <Send size={16} />
+                            <span>Submit for Review</span>
+                          </button>
+                        )}
 
                       {isManager && task.status === "in_review" && (
                         <>
@@ -893,10 +895,11 @@ function TaskTable({
                             <button
                               type="button"
                               className="table-action"
-                              title="Approve task"
+                              title="Approve and mark task as completed"
                               onClick={() => onApprove(task)}
                             >
                               <CheckCircle2 size={16} />
+                              <span>Approve</span>
                             </button>
                           )}
 
@@ -908,10 +911,25 @@ function TaskTable({
                               onClick={() => onSendBack(task)}
                             >
                               <RefreshCw size={16} />
+                              <span>Send Back</span>
                             </button>
                           )}
                         </>
                       )}
+
+                      {isManager &&
+                        task.status === "completed" &&
+                        onReopen && (
+                          <button
+                            type="button"
+                            className="table-action"
+                            title="Reopen completed task"
+                            onClick={() => onReopen(task)}
+                          >
+                            <RefreshCw size={16} />
+                            <span>Reopen Task</span>
+                          </button>
+                        )}
 
                       {onDelete && (
                         <button
@@ -935,6 +953,7 @@ function TaskTable({
   );
 }
 
+
 /* ---------------- PROJECTS ---------------- */
 
 
@@ -950,8 +969,7 @@ function ProjectsView({
   const [statusFilter, setStatusFilter] = useState("all");
 
   const isAdmin = user?.role === "admin";
-  const isProjectManager = user?.role === "project_manager";
-  const canCreate = isAdmin || isProjectManager;
+  const canCreate = isAdmin;
 
   const filteredProjects = projects.filter((project) => {
     const term = search.trim().toLowerCase();
@@ -1085,7 +1103,7 @@ function ProjectsView({
 
 /* ---------------- USERS ---------------- */
 
-function UsersView({ users, onCreate, onUpdate }) {
+function UsersView({ users, onCreate, onEdit, onUpdate }) {
   return (
     <>
       <div className="section-heading">
@@ -1148,15 +1166,27 @@ function UsersView({ users, onCreate, onUpdate }) {
                     <td>{formatDate(person.created_at)}</td>
 
                     <td>
-                      <button
-                        type="button"
-                        className="table-action"
-                        onClick={() => onUpdate(person)}
-                      >
-                        {person.is_active === false
-                          ? "Activate"
-                          : "Deactivate"}
-                      </button>
+                      <div className="action-group">
+                        <button
+                          type="button"
+                          className="table-action"
+                          onClick={() => onEdit(person)}
+                          title={`Edit ${person.full_name || "user"}`}
+                        >
+                          <Pencil size={15} />
+                          Edit
+                        </button>
+
+                        <button
+                          type="button"
+                          className="table-action"
+                          onClick={() => onUpdate(person)}
+                        >
+                          {person.is_active === false
+                            ? "Activate"
+                            : "Deactivate"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1278,6 +1308,7 @@ export default function Home() {
   const [modal, setModal] = useState("");
   const [editingProject, setEditingProject] = useState(null);
   const [editingTask, setEditingTask] = useState(null);
+  const [editingUser, setEditingUser] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
 
   const [comments, setComments] = useState([]);
@@ -1337,12 +1368,13 @@ export default function Home() {
         getProjects,
         (data) => setProjects(getItems(data)),
       ],
-      [
-        "tasks",
-        getAllTasks,
-        (data) => setTasks(getItems(data)),
-      ],
     ];
+
+    jobs.push([
+      "tasks",
+      getAllTasks,
+      (data) => setTasks(getItems(data)),
+    ]);
 
     if (user.role === "admin") {
       jobs.push([
@@ -1433,7 +1465,7 @@ export default function Home() {
       if (
         modal !== "task" ||
         !taskForm.project_id ||
-        !["admin", "project_manager"].includes(user?.role)
+        user?.role !== "project_manager"
       ) {
         setProjectDevelopers([]);
         setDeveloperLoading(false);
@@ -1558,10 +1590,7 @@ export default function Home() {
       status: projectForm.status,
       start_date: projectForm.start_date || null,
       end_date: projectForm.end_date || null,
-      manager_id:
-  user?.role === "project_manager"
-    ? user.id
-    : projectForm.manager_id.trim() || null,
+      manager_id: projectForm.manager_id || null,
     };
 
     await runAction(
@@ -1654,15 +1683,29 @@ export default function Home() {
     }
   }
 
-  /* User creation */
+  /* User create and edit */
+
+  function openUserForm(person = null) {
+    setEditingUser(person);
+
+    setUserForm({
+      full_name: person?.full_name || "",
+      email: person?.email || "",
+      password: "",
+      role: person?.role || "developer",
+    });
+
+    setError("");
+    setModal("user");
+  }
 
   async function saveUser(event) {
     event.preventDefault();
 
     const data = {
-      ...userForm,
       full_name: userForm.full_name.trim(),
       email: userForm.email.trim(),
+      role: userForm.role,
     };
 
     if (data.full_name.length < 2) {
@@ -1670,13 +1713,32 @@ export default function Home() {
       return;
     }
 
-    if (data.password.length < 8) {
+    if (editingUser) {
+      await runAction(
+        () => updateUser(editingUser.id, {
+          full_name: data.full_name,
+          role: data.role,
+        }),
+        "User details updated successfully."
+      );
+      return;
+    }
+
+    if (!data.email) {
+      setError("Enter a valid email address.");
+      return;
+    }
+
+    if (userForm.password.length < 8) {
       setError("Password must contain at least 8 characters.");
       return;
     }
 
     await runAction(
-      () => createUser(data),
+      () => createUser({
+        ...data,
+        password: userForm.password,
+      }),
       "User created successfully."
     );
   }
@@ -1894,9 +1956,7 @@ export default function Home() {
     }
   }, [currentPage, totalPages]);
 
-  const canManageTasks =
-    user?.role === "admin" ||
-    user?.role === "project_manager";
+  const canManageTasks = user?.role === "project_manager";
 
   if (authLoading) {
     return (
@@ -1945,7 +2005,7 @@ export default function Home() {
             <FolderKanban size={23} />
           </div>
 
-          <span>APPZEON</span>
+          <span>Taskora</span>
 
           <button
             type="button"
@@ -2007,7 +2067,7 @@ export default function Home() {
           </button>
 
           <div className="sidebar-version">
-            APPZEON · v1.0.0
+            TASKORA · v1.0.0
           </div>
         </div>
       </aside>
@@ -2038,6 +2098,11 @@ export default function Home() {
             >
               <RefreshCw size={18} />
             </button>
+            <NotificationCenter
+  key={user.id}
+  user={user}
+  projects={projects}
+/>
 
             <div className="topbar-user">
               <div className="avatar">
@@ -2241,7 +2306,7 @@ export default function Home() {
                         }
                       : null
                   }
-                  onComments={openComments}
+                  onComments={(user?.role === "project_manager" || user?.role === "developer") ? openComments : null}
                   onOpenTask={openTaskDetails}
                 />
 
@@ -2288,15 +2353,8 @@ export default function Home() {
           {activePage === "users" && user.role === "admin" && (
             <UsersView
               users={users}
-              onCreate={() => {
-                setUserForm({
-                  full_name: "",
-                  email: "",
-                  password: "",
-                  role: "developer",
-                });
-                setModal("user");
-              }}
+              onCreate={() => openUserForm()}
+              onEdit={openUserForm}
               onUpdate={changeUserStatus}
             />
           )}
@@ -2664,8 +2722,11 @@ export default function Home() {
 
       {modal === "user" && (
         <Modal
-          title="Add team member"
-          onClose={() => setModal("")}
+          title={editingUser ? "Edit team member" : "Add team member"}
+          onClose={() => {
+            setModal("");
+            setEditingUser(null);
+          }}
         >
           <form className="modal-form" onSubmit={saveUser}>
             <label className="field">
@@ -2695,26 +2756,34 @@ export default function Home() {
                     email: e.target.value,
                   })
                 }
+                readOnly={Boolean(editingUser)}
                 required
               />
+              {editingUser && (
+                <small className="muted">
+                  Email address cannot be changed from this form.
+                </small>
+              )}
             </label>
 
-            <label className="field">
-              <span>Temporary password</span>
-              <input
-                type="password"
-                minLength={8}
-                maxLength={128}
-                value={userForm.password}
-                onChange={(e) =>
-                  setUserForm({
-                    ...userForm,
-                    password: e.target.value,
-                  })
-                }
-                required
-              />
-            </label>
+            {!editingUser && (
+              <label className="field">
+                <span>Temporary password</span>
+                <input
+                  type="password"
+                  minLength={8}
+                  maxLength={128}
+                  value={userForm.password}
+                  onChange={(e) =>
+                    setUserForm({
+                      ...userForm,
+                      password: e.target.value,
+                    })
+                  }
+                  required
+                />
+              </label>
+            )}
 
             <label className="field">
               <span>Role</span>
@@ -2737,11 +2806,16 @@ export default function Home() {
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => setModal("")}
+                onClick={() => {
+                  setModal("");
+                  setEditingUser(null);
+                }}
               >
                 Cancel
               </Button>
-              <Button type="submit">Create user</Button>
+              <Button type="submit">
+                {editingUser ? "Save changes" : "Create user"}
+              </Button>
             </div>
           </form>
         </Modal>
@@ -2870,13 +2944,15 @@ export default function Home() {
               )}
 
             <div className="modal-actions">
-              <Button
-                variant="secondary"
-                onClick={() => openComments(selectedTask)}
-              >
-                <MessageSquare size={16} />
-                View comments
-              </Button>
+              {(user.role === "project_manager" || user.role === "developer") && (
+                <Button
+                  variant="secondary"
+                  onClick={() => openComments(selectedTask)}
+                >
+                  <MessageSquare size={16} />
+                  View comments
+                </Button>
+              )}
 
               <Button onClick={() => setModal("")}>Close</Button>
             </div>
@@ -2886,7 +2962,9 @@ export default function Home() {
 
       {/* COMMENTS */}
 
-      {modal === "comments" && selectedTask && (
+      {modal === "comments" &&
+        selectedTask &&
+        (user.role === "project_manager" || user.role === "developer") && (
         <Modal
           title={`Comments · ${selectedTask.title}`}
           onClose={() => setModal("")}
@@ -2936,4 +3014,3 @@ export default function Home() {
     </main>
   );
 }
-

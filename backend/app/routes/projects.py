@@ -8,7 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.core.permissions import require_admin
 from app.database import get_db
-from app.models.entities import ActivityLog, Project, ProjectMember, User
+from app.models.entities import (
+    ActivityLog,
+    Project,
+    ProjectMember,
+    User,
+)
 from app.routes.auth import get_current_user
 from app.schemas.project import (
     ProjectCreateRequest,
@@ -31,7 +36,7 @@ router = APIRouter(
 def validate_project_dates(start_date, end_date):
     if start_date and end_date and end_date < start_date:
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Project end date cannot be earlier than its start date.",
         )
 
@@ -41,13 +46,13 @@ def validate_manager(db: Session, manager_id: str):
 
     if manager is None or not manager.is_active:
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Project Manager does not exist or is inactive.",
         )
 
     if manager.role != "project_manager":
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="The selected user is not a Project Manager.",
         )
 
@@ -56,8 +61,6 @@ def validate_manager(db: Session, manager_id: str):
 
 # ---------------------------------------------------------
 # PROJECT RESPONSE
-# Existing project membership is displayed but never
-# modified by Admin project creation or editing.
 # ---------------------------------------------------------
 
 def project_to_response(
@@ -87,9 +90,10 @@ def project_to_response(
 
 # ---------------------------------------------------------
 # PROJECT VISIBILITY
+#
 # Admin: all projects
 # Project Manager: assigned projects
-# Developer: projects where they are already a member
+# Developer: projects where they are members
 # ---------------------------------------------------------
 
 def get_visible_project(
@@ -102,7 +106,7 @@ def get_visible_project(
 
     if project is None:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found.",
         )
 
@@ -127,16 +131,13 @@ def get_visible_project(
             return project
 
     raise HTTPException(
-        status_code=404,
+        status_code=status.HTTP_404_NOT_FOUND,
         detail="Project not found.",
     )
 
 
 # ---------------------------------------------------------
 # LIST PROJECTS
-# Admin: all projects
-# Project Manager: assigned projects
-# Developer: project memberships
 # ---------------------------------------------------------
 
 @router.get(
@@ -175,7 +176,7 @@ def list_projects(
 
     elif current_user.role != "admin":
         raise HTTPException(
-            status_code=403,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have permission to view projects.",
         )
 
@@ -194,7 +195,7 @@ def list_projects(
 
         if project_status not in allowed_statuses:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid project status filter.",
             )
 
@@ -219,9 +220,7 @@ def list_projects(
 
 # ---------------------------------------------------------
 # CREATE PROJECT
-# ADMIN ONLY.
-# Admin assigns the Project Manager.
-# Developers are NOT assigned directly to projects.
+# ADMIN ONLY
 # ---------------------------------------------------------
 
 @router.post(
@@ -245,7 +244,7 @@ def create_project(
 
         if not manager_id:
             raise HTTPException(
-                status_code=422,
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Please assign a Project Manager.",
             )
 
@@ -267,10 +266,9 @@ def create_project(
         db.add(project)
         db.flush()
 
-        # Important:
-        # Do not create ProjectMember records here.
-        # The Project Manager assigns developers to tasks.
-        # Existing memberships are not modified.
+        # Admin assigns the Project Manager.
+        # Project Managers assign Developers to tasks.
+        # Existing project memberships are not modified.
 
         db.add(
             ActivityLog(
@@ -302,20 +300,18 @@ def create_project(
         )
 
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while creating project.",
         ) from exc
 
 
 # ---------------------------------------------------------
 # GET PROJECT DEVELOPERS
-# Admin and the assigned Project Manager can view
-# existing project members.
+#
+# Admin: can view developers.
+# Assigned Project Manager: can view developers.
+# Developer: cannot access this endpoint.
 # ---------------------------------------------------------
-
-@router.get(
-    "/{project_id}/developers",
-)
 
 @router.get("/{project_id}/developers")
 def get_project_developers(
@@ -323,9 +319,13 @@ def get_project_developers(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if current_user.role not in {"admin", "project_manager"}:
+
+    if current_user.role not in {
+        "admin",
+        "project_manager",
+    }:
         raise HTTPException(
-            status_code=403,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail="Only Admins and Project Managers can view Developers.",
         )
 
@@ -335,8 +335,6 @@ def get_project_developers(
         current_user,
     )
 
-    # Return all active Developers so the Project Manager
-    # can assign a task to a Developer not yet in this project.
     developers = db.scalars(
         select(User)
         .where(
@@ -359,7 +357,9 @@ def get_project_developers(
             "id": developer.id,
             "full_name": developer.full_name,
             "email": developer.email,
-            "is_project_member": developer.id in existing_member_ids,
+            "is_project_member": (
+                developer.id in existing_member_ids
+            ),
         }
         for developer in developers
     ]
@@ -393,10 +393,7 @@ def get_project(
 
 # ---------------------------------------------------------
 # UPDATE PROJECT
-# ADMIN ONLY.
-# Admin can update project details and Project Manager.
-# Developer IDs are deliberately ignored.
-# Existing ProjectMember records are never deleted.
+# ADMIN ONLY
 # ---------------------------------------------------------
 
 @router.patch(
@@ -418,7 +415,7 @@ def update_project(
 
         if project is None:
             raise HTTPException(
-                status_code=404,
+                status_code=status.HTTP_404_NOT_FOUND,
                 detail="Project not found.",
             )
 
@@ -426,27 +423,27 @@ def update_project(
 
         if not fields:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Provide at least one field to update.",
             )
 
         if "name" in fields:
             if data.name is None or not data.name.strip():
                 raise HTTPException(
-                    status_code=422,
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail="Project name cannot be empty.",
                 )
 
         if "status" in fields and data.status is None:
             raise HTTPException(
-                status_code=422,
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Project status cannot be empty.",
             )
 
         if "manager_id" in fields:
             if not data.manager_id:
                 raise HTTPException(
-                    status_code=422,
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail="Project Manager cannot be empty.",
                 )
 
@@ -472,8 +469,8 @@ def update_project(
             new_end,
         )
 
-        # Update only project details and Project Manager.
-        # developer_ids is intentionally not processed.
+        # Only these project fields are editable.
+        # developer_ids is deliberately not processed.
 
         allowed_fields = (
             "name",
@@ -496,8 +493,6 @@ def update_project(
                     field,
                     value,
                 )
-
-        # Existing project memberships remain untouched.
 
         db.add(
             ActivityLog(
@@ -534,7 +529,7 @@ def update_project(
         )
 
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while updating project. Check backend logs.",
         ) from exc
 
@@ -547,14 +542,14 @@ def update_project(
         )
 
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unexpected error while updating project. Check backend logs.",
         ) from exc
 
 
 # ---------------------------------------------------------
 # DELETE PROJECT
-# ADMIN ONLY.
+# ADMIN ONLY
 # ---------------------------------------------------------
 
 @router.delete(
@@ -575,7 +570,7 @@ def delete_project(
 
         if project is None:
             raise HTTPException(
-                status_code=404,
+                status_code=status.HTTP_404_NOT_FOUND,
                 detail="Project not found.",
             )
 
@@ -607,6 +602,6 @@ def delete_project(
         )
 
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while deleting project.",
         ) from exc

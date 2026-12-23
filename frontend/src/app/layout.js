@@ -1,15 +1,19 @@
 ﻿import "./globals.css";
+import WelcomeSplash from "./WelcomeSplash";
 
 export const metadata = {
-  title: "APPZEON | Project & Team Management",
+  title: "Taskora | Project & Team Management",
   description:
-    "APPZEON project management and team collaboration workspace.",
+    "Taskora project management and team collaboration workspace.",
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <WelcomeSplash />
+        {children}
+      </body>
     </html>
   );
 }

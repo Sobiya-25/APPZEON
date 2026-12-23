@@ -1,11 +1,12 @@
-﻿from datetime import date
+﻿
+from datetime import date
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.entities import Project, Task, User
+from app.models.entities import Project, ProjectMember, Task, User
 from app.routes.auth import get_current_user
 
 router = APIRouter(
@@ -40,8 +41,12 @@ def dashboard_summary(
         conditions.append(Task.assigned_to == current_user.id)
 
         total_projects = db.scalar(
-            select(func.count(func.distinct(Task.project_id))).where(
-                Task.assigned_to == current_user.id
+            select(
+                func.count(
+                    func.distinct(ProjectMember.project_id)
+                )
+            ).where(
+                ProjectMember.developer_id == current_user.id
             )
         ) or 0
 

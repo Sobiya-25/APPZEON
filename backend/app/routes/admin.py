@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -43,7 +44,7 @@ def list_users(
     if role:
         if role not in VALID_ROLES:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid role filter.",
             )
         query = query.where(User.role == role)
@@ -51,7 +52,11 @@ def list_users(
     if is_active is not None:
         query = query.where(User.is_active == is_active)
 
-    query = query.order_by(User.created_at.desc()).offset(skip).limit(limit)
+    query = (
+        query.order_by(User.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+    )
 
     return db.scalars(query).all()
 
@@ -71,8 +76,14 @@ def create_user(
 
     if len(full_name) < 2:
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Full name must contain at least two characters.",
+        )
+
+    if data.role not in VALID_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid user role.",
         )
 
     existing_user = db.scalar(
@@ -81,7 +92,7 @@ def create_user(
 
     if existing_user:
         raise HTTPException(
-            status_code=409,
+            status_code=status.HTTP_409_CONFLICT,
             detail="A user with this email already exists.",
         )
 
@@ -93,26 +104,27 @@ def create_user(
         is_active=True,
     )
 
-    db.add(new_user)
-    db.flush()
-
-    db.add(
-        ActivityLog(
-            user_id=current_admin.id,
-            action="user_created",
-            entity_type="user",
-            entity_id=new_user.id,
-            details=f"Admin created a {new_user.role} account.",
-        )
-    )
-
     try:
+        db.add(new_user)
+        db.flush()
+
+        db.add(
+            ActivityLog(
+                user_id=current_admin.id,
+                action="user_created",
+                entity_type="user",
+                entity_id=new_user.id,
+                details=f"Admin created a {new_user.role} account.",
+            )
+        )
+
         db.commit()
         db.refresh(new_user)
+
     except IntegrityError:
         db.rollback()
         raise HTTPException(
-            status_code=409,
+            status_code=status.HTTP_409_CONFLICT,
             detail="A user with this email already exists.",
         )
 
@@ -133,14 +145,23 @@ def update_user(
 
     if target_user is None:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found.",
         )
 
     if not data.model_fields_set:
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Provide at least one field to update.",
+        )
+
+    if not any(
+        getattr(data, field) is not None
+        for field in ("full_name", "role", "is_active")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide at least one valid field to update.",
         )
 
     if data.full_name is not None:
@@ -148,13 +169,13 @@ def update_user(
 
         if len(cleaned_name) < 2:
             raise HTTPException(
-                status_code=422,
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Full name must contain at least two characters.",
             )
 
     if data.role is not None and data.role not in VALID_ROLES:
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Invalid user role.",
         )
 
@@ -164,11 +185,11 @@ def update_user(
             data.role is not None and data.role != "admin"
         ):
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="You cannot deactivate or demote your own Admin account.",
             )
 
-    # Do not allow the last active Admin account to be removed.
+    # Prevent removal of the last active Admin account.
     removing_active_admin = (
         target_user.role == "admin"
         and target_user.is_active
@@ -190,7 +211,7 @@ def update_user(
 
         if active_admin_count <= 1:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="You cannot remove the last active Admin account.",
             )
 
@@ -210,6 +231,12 @@ def update_user(
             "account activated" if data.is_active else "account deactivated"
         )
 
+    if not changes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No changes were provided.",
+        )
+
     db.add(
         ActivityLog(
             user_id=current_admin.id,
@@ -220,7 +247,15 @@ def update_user(
         )
     )
 
-    db.commit()
-    db.refresh(target_user)
+    try:
+        db.commit()
+        db.refresh(target_user)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Unable to update this user because of a database constraint.",
+        )
 
     return target_user

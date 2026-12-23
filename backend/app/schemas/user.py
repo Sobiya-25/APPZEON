@@ -26,3 +26,5 @@ class UserListResponse(BaseModel):
     role: str
     is_active: bool
     created_at: datetime
+class PasswordResetRequest(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)

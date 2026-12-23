@@ -185,3 +185,42 @@ export function getActivity(params = {}) {
 }
 
 export { API_BASE_URL };
+// Notifications
+
+export function getNotifications(params = {}) {
+  const query = new URLSearchParams(params).toString();
+
+  return apiRequest(
+    `/api/notifications${query ? `?${query}` : ""}`
+  );
+}
+
+export function getNotificationRecipients(projectId = "") {
+  const query = projectId
+    ? `?project_id=${encodeURIComponent(projectId)}`
+    : "";
+
+  return apiRequest(`/api/notifications/recipients${query}`);
+}
+
+export function sendNotification(data) {
+  return apiRequest("/api/notifications/send", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function markNotificationRead(notificationId) {
+  return apiRequest(
+    `/api/notifications/${notificationId}/read`,
+    {
+      method: "PATCH",
+    }
+  );
+}
+
+export function markAllNotificationsRead() {
+  return apiRequest("/api/notifications/read-all", {
+    method: "PATCH",
+  });
+}

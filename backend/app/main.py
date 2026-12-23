@@ -14,6 +14,7 @@ from app.routes.tasks import router as tasks_router
 from app.routes.comments import router as comments_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes.activity import router as activity_router
+from app.routes.notifications import router as notifications_router
 
 
 app = FastAPI(
@@ -49,7 +50,7 @@ app.include_router(tasks_router)
 app.include_router(comments_router)
 app.include_router(dashboard_router)
 app.include_router(activity_router)
-
+app.include_router(notifications_router)
 
 # Root endpoint
 @app.get("/", tags=["System"])
