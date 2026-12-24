@@ -1,7 +1,9 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import NotificationCenter from "./NotificationCenter";
+import { AttendancePanel, LeavePanel } from "./EmployeeManagement";
+import { CalendarCheck as AttendanceIcon, CalendarDays as LeaveIcon } from "lucide-react";
 import {
   Activity,
   AlertCircle,
@@ -66,6 +68,8 @@ const NAV_ITEMS = [
   { id: "dashboard", label: "Overview", icon: LayoutDashboard },
   { id: "projects", label: "Projects", icon: FolderKanban },
   { id: "tasks", label: "Tasks", icon: CheckSquare },
+  { id: "attendance", label: "Attendance", icon: AttendanceIcon },
+  { id: "leave", label: "Leave Management", icon: LeaveIcon },
   { id: "users", label: "Team members", icon: Users, roles: ["admin"] },
   { id: "activity", label: "Activity", icon: Activity },
   { id: "profile", label: "My profile", icon: UserCircle },
@@ -2357,6 +2361,14 @@ export default function Home() {
               onEdit={openUserForm}
               onUpdate={changeUserStatus}
             />
+          )}
+
+          {activePage === "attendance" && (
+            <AttendancePanel key={user.id} user={user} />
+          )}
+
+          {activePage === "leave" && (
+            <LeavePanel key={user.id} user={user} />
           )}
 
           {activePage === "activity" && (

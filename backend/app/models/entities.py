@@ -292,3 +292,131 @@ class Notification(Base):
         default=utc_now,
         nullable=False,
     )
+
+class AttendanceRecord(Base):
+    __tablename__ = "attendance_records"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "work_date",
+            name="uq_attendance_user_date",
+        ),
+        CheckConstraint(
+            "check_out_at IS NULL OR check_out_at >= check_in_at",
+            name="ck_attendance_time",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=new_id,
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    work_date: Mapped[date] = mapped_column(
+        Date,
+        index=True,
+        nullable=False,
+    )
+
+    check_in_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    check_out_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+
+class LeaveRequest(Base):
+    __tablename__ = "leave_requests"
+
+    __table_args__ = (
+        CheckConstraint(
+            "end_date >= start_date",
+            name="ck_leave_date_range",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'cancelled')",
+            name="ck_leave_status",
+        ),
+        CheckConstraint(
+            "leave_type IN ('casual', 'sick', 'annual', 'unpaid', 'other')",
+            name="ck_leave_type",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=new_id,
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+
+    leave_type: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+    )
+
+    start_date: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+    )
+
+    end_date: Mapped[date] = mapped_column(
+        Date,
+        nullable=False,
+    )
+
+    reason: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        server_default="pending",
+        index=True,
+        nullable=False,
+    )
+
+    reviewed_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    review_note: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
