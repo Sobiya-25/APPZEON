@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import NotificationCenter from "./NotificationCenter";
+import TaskAttachments from "./TaskAttachments";
 import { AttendancePanel, LeavePanel } from "./EmployeeManagement";
 import { CalendarCheck as AttendanceIcon, CalendarDays as LeaveIcon } from "lucide-react";
 import {
@@ -2931,8 +2932,14 @@ export default function Home() {
               </div>
             </div>
 
+            <TaskAttachments
+              key={`${user.id}-${selectedTask.id}`}
+              task={selectedTask}
+              user={user}
+            />
+
             {user.role === "developer" &&
-              selectedTask.status !== "completed" && (
+              ["pending", "in_progress"].includes(selectedTask.status) && (
                 <form onSubmit={saveProgress}>
                   <label className="field">
                     <span>Update progress (%)</span>

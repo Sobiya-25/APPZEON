@@ -302,3 +302,57 @@ export function cancelLeave(leaveId) {
     method: "PATCH",
   });
 }
+
+// Task Attachments
+
+export function getTaskAttachments(taskId) {
+  return apiRequest(`/api/tasks/${taskId}/attachments`);
+}
+
+export function uploadTaskAttachment(taskId, file) {
+  const formData = new FormData();
+
+  formData.append("file", file);
+
+  return apiRequest(`/api/tasks/${taskId}/attachments`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export function deleteTaskAttachment(taskId, attachmentId) {
+  return apiRequest(
+    `/api/tasks/${taskId}/attachments/${attachmentId}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+export async function downloadTaskAttachment(
+  taskId,
+  attachmentId
+) {
+  const token = getToken();
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/tasks/${taskId}/attachments/${attachmentId}/download`,
+    {
+      headers: token
+        ? { Authorization: `Bearer ${token}` }
+        : {},
+    }
+  );
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+
+    throw new Error(
+      typeof data.detail === "string"
+        ? data.detail
+        : "Unable to download attachment."
+    );
+  }
+
+  return response.blob();
+}
