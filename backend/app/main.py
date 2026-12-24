@@ -9,6 +9,7 @@ from app.routes.admin import router as admin_router
 # Project and task management
 from app.routes.projects import router as projects_router
 from app.routes.tasks import router as tasks_router
+from app.routes.attachments import router as attachments_router
 
 # Collaboration and analytics
 from app.routes.comments import router as comments_router
@@ -49,6 +50,7 @@ app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(projects_router)
 app.include_router(tasks_router)
+app.include_router(attachments_router)
 app.include_router(comments_router)
 app.include_router(dashboard_router)
 app.include_router(activity_router)
