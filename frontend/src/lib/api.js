@@ -1,4 +1,4 @@
-﻿
+
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -221,6 +221,84 @@ export function markNotificationRead(notificationId) {
 
 export function markAllNotificationsRead() {
   return apiRequest("/api/notifications/read-all", {
+    method: "PATCH",
+  });
+}
+// Attendance and Leave Management
+
+function employeeQuery(params = {}) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(
+      ([key, value]) =>
+        value !== "" &&
+        value !== null &&
+        value !== undefined
+    )
+  ).toString();
+
+  return query ? `?${query}` : "";
+}
+
+// Attendance
+
+export function checkInAttendance() {
+  return apiRequest("/api/attendance/check-in", {
+    method: "POST",
+  });
+}
+
+export function checkOutAttendance() {
+  return apiRequest("/api/attendance/check-out", {
+    method: "POST",
+  });
+}
+
+export function getTodayAttendance() {
+  return apiRequest("/api/attendance/today");
+}
+
+export function getAttendanceHistory(params = {}) {
+  return apiRequest(
+    `/api/attendance/history${employeeQuery(params)}`
+  );
+}
+
+export function getTeamAttendance(params = {}) {
+  return apiRequest(
+    `/api/attendance/team${employeeQuery(params)}`
+  );
+}
+
+// Leave Management
+
+export function applyLeave(data) {
+  return apiRequest("/api/leave/apply", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function getMyLeaveRequests(params = {}) {
+  return apiRequest(
+    `/api/leave/my-requests${employeeQuery(params)}`
+  );
+}
+
+export function getLeaveRequests(params = {}) {
+  return apiRequest(
+    `/api/leave/requests${employeeQuery(params)}`
+  );
+}
+
+export function reviewLeave(leaveId, data) {
+  return apiRequest(`/api/leave/${leaveId}/decision`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function cancelLeave(leaveId) {
+  return apiRequest(`/api/leave/${leaveId}/cancel`, {
     method: "PATCH",
   });
 }
