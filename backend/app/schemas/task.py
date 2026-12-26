@@ -79,3 +79,16 @@ class TaskResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     is_overdue: bool
+
+class TaskDescriptionDraftRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+    )
+
+    title: str = Field(min_length=2, max_length=200)
+
+
+class TaskDescriptionDraftResponse(BaseModel):
+    title: str
+    draft: str = Field(min_length=1, max_length=3000)

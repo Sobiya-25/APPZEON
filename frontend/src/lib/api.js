@@ -370,3 +370,10 @@ export function generateLeaveApplicationDraft(leaveType) {
     body: JSON.stringify({ leave_type: leaveType }),
   });
 }
+
+export function generateTaskDescriptionDraft(title) {
+  return apiRequest("/api/tasks/description-draft", {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+}

@@ -18,8 +18,15 @@ from app.models.entities import (
 from app.routes.auth import get_current_user
 from app.schemas.task import (
     TaskCreateRequest,
+    TaskDescriptionDraftRequest,
+    TaskDescriptionDraftResponse,
     TaskResponse,
     TaskUpdateRequest,
+)
+from app.services.ai_service import (
+    AIServiceError,
+    AIRateLimitError,
+    generate_task_description,
 )
 
 logger = logging.getLogger(__name__)
@@ -1186,3 +1193,48 @@ def delete_task(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Database error while deleting task.",
         ) from exc
+
+
+# ---------------------------------------------------------
+# AI TASK DESCRIPTION GENERATOR
+# Project Manager only. Does not create a task.
+# ---------------------------------------------------------
+
+@router.post(
+    "/description-draft",
+    response_model=TaskDescriptionDraftResponse,
+)
+def create_task_description_draft(
+    data: TaskDescriptionDraftRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    require_project_manager(current_user)
+
+    if not current_user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Inactive account.",
+        )
+
+    db.rollback()
+
+    try:
+        draft = generate_task_description(data.title)
+
+    except AIRateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+        ) from exc
+
+    except AIServiceError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+
+    return TaskDescriptionDraftResponse(
+        title=data.title,
+        draft=draft,
+    )

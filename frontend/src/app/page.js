@@ -1,5 +1,7 @@
 "use client";
 
+import TaskDescriptionAssistant from "./TaskDescriptionAssistant";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import NotificationCenter from "./NotificationCenter";
 import TaskAttachments from "./TaskAttachments";
@@ -2626,6 +2628,20 @@ export default function Home() {
                 maxLength={200}
               />
             </label>
+
+            {canManageTasks && !editingTask && (
+              <TaskDescriptionAssistant
+                title={taskForm.title}
+                description={taskForm.description}
+                onApply={(draft, draftTitle) =>
+                  setTaskForm((previous) =>
+                    previous.title.trim() === draftTitle
+                      ? { ...previous, description: draft }
+                      : previous
+                  )
+                }
+              />
+            )}
 
             <label className="field">
               <span>Description</span>
