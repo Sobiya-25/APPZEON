@@ -1,5 +1,7 @@
 "use client";
 
+import ProjectProgressPanel from "./ProjectProgressPanel";
+
 import TaskDescriptionAssistant from "./TaskDescriptionAssistant";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -696,6 +698,10 @@ function DashboardView({ data, user, projects, tasks }) {
           </div>
         </section>
       </div>
+
+      {(user.role === "admin" || user.role === "project_manager") && (
+        <ProjectProgressPanel projects={summary.project_progress} />
+      )}
 
       <section className="panel">
         <div className="panel-heading">
