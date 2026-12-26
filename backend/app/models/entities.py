@@ -13,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     CheckConstraint,
 )
+from sqlalchemy import JSON
 from sqlalchemy import LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -572,5 +573,86 @@ class TaskSubmission(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utc_now,
+        nullable=False,
+    )
+
+
+
+class DailyWorkReport(Base):
+    __tablename__ = "daily_work_reports"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id",
+            "developer_id",
+            "report_date",
+            name="uq_daily_work_report_project_developer_date",
+        ),
+        CheckConstraint(
+            "status IN ('draft', 'submitted')",
+            name="ck_daily_work_report_status",
+        ),
+        CheckConstraint(
+            "version >= 1",
+            name="ck_daily_work_report_version",
+        ),
+        CheckConstraint(
+            "(status = 'draft' AND submitted_at IS NULL) OR "
+            "(status = 'submitted' AND submitted_at IS NOT NULL)",
+            name="ck_daily_work_report_submitted_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=new_id
+    )
+
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+
+    developer_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id"),
+        index=True,
+        nullable=False,
+    )
+
+    report_date: Mapped[date] = mapped_column(
+        Date, index=True, nullable=False
+    )
+
+    report_text: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+
+    activity_snapshot: Mapped[dict] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20), default="draft", nullable=False
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer, default=1, nullable=False
+    )
+
+    submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
         nullable=False,
     )

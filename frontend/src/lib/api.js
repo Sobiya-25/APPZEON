@@ -408,3 +408,42 @@ export function getTaskVerificationHistory(taskId, skip = 0, limit = 20) {
     `/api/tasks/${encodeURIComponent(taskId)}/admin-verification/history?skip=${skip}&limit=${limit}`
   );
 }
+
+// Daily Work Reports
+
+export function getDailyReports(params = {}, signal) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(
+      ([, value]) => value !== "" && value != null
+    )
+  ).toString();
+
+  return apiRequest(
+    `/api/daily-reports/${query ? `?${query}` : ""}`,
+    { signal }
+  );
+}
+
+export function generateDailyReportDraft(data) {
+  return apiRequest("/api/daily-reports/draft", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function saveDailyReport(data) {
+  return apiRequest("/api/daily-reports/save", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function submitDailyReport(reportId, version) {
+  return apiRequest(
+    `/api/daily-reports/${encodeURIComponent(reportId)}/submit`,
+    {
+      method: "POST",
+      body: JSON.stringify({ version }),
+    }
+  );
+}

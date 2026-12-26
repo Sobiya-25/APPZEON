@@ -1,4 +1,7 @@
 "use client";
+import DailyReports from "./DailyReports";
+import { ClipboardList as DailyReportsNavIcon } from "lucide-react";
+
 
 import {
   TaskSubmissionForm,
@@ -88,6 +91,7 @@ const NAV_ITEMS = [
   { id: "attendance", label: "Attendance", icon: AttendanceIcon },
   { id: "leave", label: "Leave Management", icon: LeaveIcon },
   { id: "users", label: "Team members", icon: Users, roles: ["admin"] },
+  { id: "daily-reports", label: "Daily Reports", icon: DailyReportsNavIcon },
   { id: "activity", label: "Activity", icon: Activity },
   { id: "profile", label: "My profile", icon: UserCircle },
 ];
@@ -2465,6 +2469,14 @@ export default function Home() {
 
           {activePage === "leave" && (
             <LeavePanel key={user.id} user={user} />
+          )}
+
+          {activePage === "daily-reports" && (
+            <DailyReports
+              key={user.id}
+              user={user}
+              projects={projects}
+            />
           )}
 
           {activePage === "activity" && (
