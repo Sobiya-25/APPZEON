@@ -505,3 +505,39 @@ export function getProjectTimeSummary(projectId, signal) {
     { signal }
   );
 }
+
+// Private Personal To-Do List
+
+export function getPersonalTodos(params = {}, signal) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(
+      ([, value]) => value !== "" && value != null
+    )
+  ).toString();
+
+  return apiRequest(
+    `/api/personal-todos/${query ? `?${query}` : ""}`,
+    { signal, cache: "no-store" }
+  );
+}
+
+export function createPersonalTodo(data) {
+  return apiRequest("/api/personal-todos/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function updatePersonalTodo(id, data) {
+  return apiRequest(`/api/personal-todos/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deletePersonalTodo(id, version) {
+  return apiRequest(
+    `/api/personal-todos/${id}?version=${version}`,
+    { method: "DELETE" }
+  );
+}

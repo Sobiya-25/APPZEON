@@ -1,4 +1,7 @@
 "use client";
+import PersonalTodos from "./PersonalTodos";
+import { ClipboardList as PersonalTodoNavIcon } from "lucide-react";
+
 import TaskTimeTracking from "./TaskTimeTracking";
 import { Clock3 as TimeTrackingNavIcon } from "lucide-react";
 
@@ -96,6 +99,7 @@ const NAV_ITEMS = [
   { id: "users", label: "Team members", icon: Users, roles: ["admin"] },
   { id: "daily-reports", label: "Daily Reports", icon: DailyReportsNavIcon },
   { id: "time-tracking", label: "Time Tracking", icon: TimeTrackingNavIcon },
+  { id: "personal-todos", label: "My To-Do List", icon: PersonalTodoNavIcon },
   { id: "activity", label: "Activity", icon: Activity },
   { id: "profile", label: "My profile", icon: UserCircle },
 ];
@@ -2490,6 +2494,10 @@ export default function Home() {
               projects={projects}
               tasks={tasks}
             />
+          )}
+
+          {activePage === "personal-todos" && (
+            <PersonalTodos key={user.id} />
           )}
 
           {activePage === "activity" && (
