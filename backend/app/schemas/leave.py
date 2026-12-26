@@ -1,4 +1,4 @@
-﻿from datetime import date, datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import (
@@ -74,3 +74,25 @@ class LeaveResponse(BaseModel):
     reviewed_at: datetime | None
 
     created_at: datetime
+
+
+class LeaveDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approved", "rejected"]
+
+class LeaveDraftResponse(BaseModel):
+    decision: Literal["approved", "rejected"]
+    draft: str = Field(min_length=1, max_length=500)
+
+
+class LeaveApplicationDraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    leave_type: Literal[
+        "casual", "sick", "annual", "unpaid", "other"
+    ]
+
+
+class LeaveApplicationDraftResponse(LeaveApplicationDraftRequest):
+    draft: str = Field(min_length=1, max_length=500)

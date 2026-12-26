@@ -1,4 +1,4 @@
-﻿
+
 from datetime import date
 
 from fastapi import APIRouter, Depends
@@ -73,6 +73,25 @@ def dashboard_summary(
         Task.status != "completed",
     )
 
+    verified_tasks = count_tasks(
+        Task.status == "completed",
+        Task.admin_verification_status == "verified",
+    )
+
+    awaiting_verification_tasks = count_tasks(
+        Task.status == "completed",
+        Task.admin_verification_status == "awaiting_verification",
+    )
+
+    changes_requested_tasks = count_tasks(
+        Task.admin_verification_status == "changes_requested",
+    )
+
+    verification_percentage = (
+        round(verified_tasks * 100 / total_tasks, 2)
+        if total_tasks else 0
+    )
+
     completion = (
         round(completed * 100 / total_tasks, 2)
         if total_tasks else 0
@@ -90,7 +109,123 @@ def dashboard_summary(
         .group_by(Task.priority)
     ).all()
 
+    # Project-wise progress for admin and project managers.
+    project_progress = []
+
+    if current_user.role in {"admin", "project_manager"}:
+
+        task_counts = (
+            select(
+                Task.project_id.label("project_id"),
+                func.count(Task.id).label("total_tasks"),
+                func.count(Task.id).filter(
+                    Task.status == "completed",
+                    Task.admin_verification_status == "verified",
+                ).label("verified_tasks"),
+                func.count(Task.id).filter(
+                    Task.status == "completed",
+                    Task.admin_verification_status == "awaiting_verification",
+                ).label("awaiting_verification_tasks"),
+                func.count(Task.id).filter(
+                    Task.admin_verification_status == "changes_requested",
+                ).label("changes_requested_tasks"),
+                func.count(Task.id).filter(
+                    Task.status == "completed"
+                ).label("completed_tasks"),
+                func.count(Task.id).filter(
+                    Task.status == "pending"
+                ).label("pending_tasks"),
+                func.count(Task.id).filter(
+                    Task.status == "in_progress"
+                ).label("in_progress_tasks"),
+                func.count(Task.id).filter(
+                    Task.status == "in_review"
+                ).label("in_review_tasks"),
+                func.count(Task.id).filter(
+                    Task.due_date < date.today(),
+                    Task.status != "completed",
+                ).label("overdue_tasks"),
+            )
+            .where(*conditions)
+            .group_by(Task.project_id)
+            .subquery()
+        )
+
+        statement = (
+            select(
+                Project.id.label("project_id"),
+                Project.name.label("project_name"),
+                Project.status.label("project_status"),
+                Project.end_date.label("end_date"),
+                User.full_name.label("manager_name"),
+                func.coalesce(
+                    task_counts.c.total_tasks, 0
+                ).label("total_tasks"),
+                func.coalesce(
+                    task_counts.c.verified_tasks, 0
+                ).label("verified_tasks"),
+                func.coalesce(
+                    task_counts.c.awaiting_verification_tasks, 0
+                ).label("awaiting_verification_tasks"),
+                func.coalesce(
+                    task_counts.c.changes_requested_tasks, 0
+                ).label("changes_requested_tasks"),
+                func.coalesce(
+                    task_counts.c.completed_tasks, 0
+                ).label("completed_tasks"),
+                func.coalesce(
+                    task_counts.c.pending_tasks, 0
+                ).label("pending_tasks"),
+                func.coalesce(
+                    task_counts.c.in_progress_tasks, 0
+                ).label("in_progress_tasks"),
+                func.coalesce(
+                    task_counts.c.in_review_tasks, 0
+                ).label("in_review_tasks"),
+                func.coalesce(
+                    task_counts.c.overdue_tasks, 0
+                ).label("overdue_tasks"),
+            )
+            .select_from(Project)
+            .outerjoin(User, User.id == Project.manager_id)
+            .outerjoin(
+                task_counts,
+                task_counts.c.project_id == Project.id,
+            )
+            .order_by(Project.name, Project.id)
+        )
+
+        if current_user.role == "project_manager":
+            statement = statement.where(
+                Project.manager_id == current_user.id
+            )
+
+        for row in db.execute(statement).mappings().all():
+            project = dict(row)
+
+            project["completion_percentage"] = (
+                round(
+                    project["completed_tasks"] * 100
+                    / project["total_tasks"],
+                    2,
+                )
+                if project["total_tasks"]
+                else 0
+            )
+
+            project["verification_percentage"] = (
+                round(
+                    project["verified_tasks"] * 100
+                    / project["total_tasks"],
+                    2,
+                )
+                if project["total_tasks"] else 0
+            )
+
+            project_progress.append(project)
+
     return {
+        "project_progress": project_progress,
         "role": current_user.role,
         "user_name": current_user.full_name,
         "total_projects": total_projects,
@@ -101,6 +236,10 @@ def dashboard_summary(
         "completed_tasks": completed,
         "overdue_tasks": overdue,
         "completion_percentage": completion,
+        "verified_tasks": verified_tasks,
+        "awaiting_verification_tasks": awaiting_verification_tasks,
+        "changes_requested_tasks": changes_requested_tasks,
+        "verification_percentage": verification_percentage,
         "charts": {
             "task_status": [
                 {"label": str(label), "value": count}

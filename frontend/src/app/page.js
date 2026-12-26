@@ -1,4 +1,28 @@
 "use client";
+import PersonalTodos from "./PersonalTodos";
+import { ClipboardList as PersonalTodoNavIcon } from "lucide-react";
+
+import TaskTimeTracking from "./TaskTimeTracking";
+import { Clock3 as TimeTrackingNavIcon } from "lucide-react";
+
+import DailyReports from "./DailyReports";
+import { ClipboardList as DailyReportsNavIcon } from "lucide-react";
+
+
+import {
+  TaskSubmissionForm,
+  TaskSubmissionHistory,
+} from "./TaskSubmission";
+
+import {
+  AdminVerificationQueue,
+  TaskVerificationPanel,
+  VerificationBadge,
+} from "./AdminVerification";
+
+import ProjectProgressPanel from "./ProjectProgressPanel";
+
+import TaskDescriptionAssistant from "./TaskDescriptionAssistant";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import NotificationCenter from "./NotificationCenter";
@@ -73,6 +97,9 @@ const NAV_ITEMS = [
   { id: "attendance", label: "Attendance", icon: AttendanceIcon },
   { id: "leave", label: "Leave Management", icon: LeaveIcon },
   { id: "users", label: "Team members", icon: Users, roles: ["admin"] },
+  { id: "daily-reports", label: "Daily Reports", icon: DailyReportsNavIcon },
+  { id: "time-tracking", label: "Time Tracking", icon: TimeTrackingNavIcon },
+  { id: "personal-todos", label: "My To-Do List", icon: PersonalTodoNavIcon },
   { id: "activity", label: "Activity", icon: Activity },
   { id: "profile", label: "My profile", icon: UserCircle },
 ];
@@ -455,7 +482,7 @@ function AuthScreen({ onAuthenticated }) {
 
 /* ---------------- DASHBOARD ---------------- */
 
-function DashboardView({ data, user, projects, tasks }) {
+function DashboardView({ data, user, projects, tasks, onOpenTask }) {
   const summary = data || {};
 
   const total = summary.total_tasks ?? tasks.length;
@@ -695,6 +722,18 @@ function DashboardView({ data, user, projects, tasks }) {
         </section>
       </div>
 
+      {user.role === "admin" && (
+        <AdminVerificationQueue
+          summary={data}
+          projects={projects}
+          onOpenTask={onOpenTask}
+        />
+      )}
+
+      {(user.role === "admin" || user.role === "project_manager") && (
+        <ProjectProgressPanel projects={summary.project_progress} />
+      )}
+
       <section className="panel">
         <div className="panel-heading">
           <div>
@@ -818,6 +857,7 @@ function TaskTable({
 
                 <td>
                   <StatusBadge value={task.status} />
+                  <VerificationBadge task={task} />
                 </td>
 
                 <td>
@@ -854,7 +894,9 @@ function TaskTable({
                         </button>
                       )}
 
-                      {isManager && onEdit && (
+                      {isManager &&
+                        ["pending", "in_progress"].includes(task.status) &&
+                        onEdit && (
                         <button
                           type="button"
                           className="table-action"
@@ -925,6 +967,7 @@ function TaskTable({
 
                       {isManager &&
                         task.status === "completed" &&
+                        !(task.admin_verification_version > 0) &&
                         onReopen && (
                           <button
                             type="button"
@@ -937,7 +980,9 @@ function TaskTable({
                           </button>
                         )}
 
-                      {onDelete && (
+                      {onDelete &&
+                        task.status !== "completed" &&
+                        !(task.admin_verification_version > 0) && (
                         <button
                           type="button"
                           className="table-action danger"
@@ -1316,6 +1361,7 @@ export default function Home() {
   const [editingTask, setEditingTask] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
+  const [submissionBusy, setSubmissionBusy] = useState(false);
 
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState("");
@@ -1752,6 +1798,10 @@ export default function Home() {
   /* Task actions */
 
   async function changeTaskStatus(task, status) {
+    if (user?.role === "developer" && status === "in_review") {
+      return submitReview(task);
+    }
+
     await runAction(
       () => updateTask(task.id, { status }),
       "Task status updated."
@@ -1759,16 +1809,46 @@ export default function Home() {
   }
 
   async function submitReview(task) {
-    await runAction(
-      () => submitTaskForReview(task.id),
-      "Task submitted for review."
+    if (
+      user?.role !== "developer" ||
+      task.assigned_to !== user.id ||
+      !["pending", "in_progress"].includes(task.status)
+    ) {
+      setError("This task cannot be submitted for review.");
+      return;
+    }
+
+    setError("");
+    setSubmissionBusy(false);
+    setSelectedTask(task);
+    setModal("submit-review");
+  }
+
+  async function saveTaskSubmission(task, data) {
+    const updated = await submitTaskForReview(task.id, data);
+
+    setTasks((previous) =>
+      previous.map((item) =>
+        item.id === updated.id ? updated : item
+      )
     );
+
+    setSelectedTask((previous) =>
+      previous?.id === updated.id ? updated : previous
+    );
+
+    setModal("");
+    notify("Completed work submitted for review.");
+
+    loadWorkspace().catch(() => {
+      setError("Submission saved. Please refresh the workspace.");
+    });
   }
 
   async function approveTask(task) {
     if (
       !window.confirm(
-        `Approve "${task.title}" and mark it as completed?`
+        `Approve "${task.title}" and submit it for final admin verification?`
       )
     ) {
       return;
@@ -1776,7 +1856,7 @@ export default function Home() {
 
     await runAction(
       () => updateTask(task.id, { status: "completed" }),
-      "Task approved and completed."
+      "Task approved and sent for admin verification."
     );
   }
 
@@ -2158,6 +2238,7 @@ export default function Home() {
               user={user}
               projects={projects}
               tasks={tasks}
+              onOpenTask={openTaskDetails}
             />
           )}
 
@@ -2398,6 +2479,27 @@ export default function Home() {
             <LeavePanel key={user.id} user={user} />
           )}
 
+          {activePage === "daily-reports" && (
+            <DailyReports
+              key={user.id}
+              user={user}
+              projects={projects}
+            />
+          )}
+
+          {activePage === "time-tracking" && (
+            <TaskTimeTracking
+              key={user.id}
+              user={user}
+              projects={projects}
+              tasks={tasks}
+            />
+          )}
+
+          {activePage === "personal-todos" && (
+            <PersonalTodos key={user.id} />
+          )}
+
           {activePage === "activity" && (
             <ActivityView items={activity} />
           )}
@@ -2626,6 +2728,20 @@ export default function Home() {
                 maxLength={200}
               />
             </label>
+
+            {canManageTasks && !editingTask && (
+              <TaskDescriptionAssistant
+                title={taskForm.title}
+                description={taskForm.description}
+                onApply={(draft, draftTitle) =>
+                  setTaskForm((previous) =>
+                    previous.title.trim() === draftTitle
+                      ? { ...previous, description: draft }
+                      : previous
+                  )
+                }
+              />
+            )}
 
             <label className="field">
               <span>Description</span>
@@ -2862,6 +2978,34 @@ export default function Home() {
 
       {/* TASK DETAILS */}
 
+      {modal === "submit-review" &&
+        selectedTask &&
+        user.role === "developer" && (
+        <Modal
+          title={`Submit completed work - ${selectedTask.title}`}
+          onClose={() => {
+            if (!submissionBusy) setModal("");
+          }}
+        >
+          <div className="modal-form">
+            <TaskAttachments
+              key={`submit-${user.id}-${selectedTask.id}`}
+              task={selectedTask}
+              user={user}
+            />
+
+            <TaskSubmissionForm
+              key={selectedTask.id}
+              onSubmit={(data) =>
+                saveTaskSubmission(selectedTask, data)
+              }
+              onBusyChange={setSubmissionBusy}
+              onCancel={() => setModal("")}
+            />
+          </div>
+        </Modal>
+      )}
+
       {modal === "task-details" && selectedTask && (
         <Modal
           title="Task Details"
@@ -2962,6 +3106,56 @@ export default function Home() {
               key={`${user.id}-${selectedTask.id}`}
               task={selectedTask}
               user={user}
+            />
+
+            <TaskSubmissionHistory
+              key={`submissions-${user.id}-${selectedTask.id}`}
+              task={selectedTask}
+            />
+
+            {user.role === "developer" &&
+              selectedTask.assigned_to === user.id &&
+              ["pending", "in_progress"].includes(selectedTask.status) && (
+                <Button
+                  type="button"
+                  onClick={() => submitReview(selectedTask)}
+                >
+                  <Send size={16} />
+                  Submit for Review
+                </Button>
+              )}
+
+            {user.role === "project_manager" &&
+              selectedTask.status === "in_review" &&
+              selectedTask.submitted_for_review && (
+                <div className="modal-actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => sendTaskBack(selectedTask)}
+                  >
+                    Request changes
+                  </Button>
+
+                  <Button
+                    type="button"
+                    onClick={() => approveTask(selectedTask)}
+                  >
+                    Approve and send to Admin
+                  </Button>
+                </div>
+              )}
+
+            <TaskVerificationPanel
+              key={`verification-${user.id}-${selectedTask.id}`}
+              task={selectedTask}
+              user={user}
+              onSaved={async (updated) => {
+                setSelectedTask((previous) =>
+                  previous?.id === updated.id ? updated : previous
+                );
+                await loadWorkspace();
+              }}
             />
 
             {user.role === "developer" &&

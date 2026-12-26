@@ -158,10 +158,19 @@ export function deleteTask(taskId) {
   });
 }
 
-export function submitTaskForReview(taskId) {
+export function submitTaskForReview(taskId, data) {
   return apiRequest(`/api/tasks/${taskId}/submit-review`, {
     method: "POST",
+    body: JSON.stringify(data),
   });
+}
+
+export function getTaskSubmissions(taskId, skip = 0, limit = 20) {
+  const query = new URLSearchParams({ skip, limit });
+
+  return apiRequest(
+    `/api/tasks/${taskId}/submissions?${query}`
+  );
 }
 
 // Comments
@@ -355,4 +364,180 @@ export async function downloadTaskAttachment(
   }
 
   return response.blob();
+}
+
+export function generateLeaveDraft(leaveId, decision) {
+  return apiRequest(`/api/leave/${encodeURIComponent(leaveId)}/draft`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+}
+
+export function generateLeaveApplicationDraft(leaveType) {
+  return apiRequest("/api/leave/application-draft", {
+    method: "POST",
+    body: JSON.stringify({ leave_type: leaveType }),
+  });
+}
+
+export function generateTaskDescriptionDraft(title) {
+  return apiRequest("/api/tasks/description-draft", {
+    method: "POST",
+    body: JSON.stringify({ title }),
+  });
+}
+
+export function getAdminVerificationQueue(skip = 0, limit = 10) {
+  return apiRequest(
+    `/api/tasks/admin-verification/queue?skip=${skip}&limit=${limit}`
+  );
+}
+
+export function reviewAdminVerification(taskId, data) {
+  return apiRequest(
+    `/api/tasks/${encodeURIComponent(taskId)}/admin-verification`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }
+  );
+}
+
+export function getTaskVerificationHistory(taskId, skip = 0, limit = 20) {
+  return apiRequest(
+    `/api/tasks/${encodeURIComponent(taskId)}/admin-verification/history?skip=${skip}&limit=${limit}`
+  );
+}
+
+// Daily Work Reports
+
+export function getDailyReports(params = {}, signal) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(
+      ([, value]) => value !== "" && value != null
+    )
+  ).toString();
+
+  return apiRequest(
+    `/api/daily-reports/${query ? `?${query}` : ""}`,
+    { signal }
+  );
+}
+
+export function generateDailyReportDraft(data) {
+  return apiRequest("/api/daily-reports/draft", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function saveDailyReport(data) {
+  return apiRequest("/api/daily-reports/save", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function submitDailyReport(reportId, version) {
+  return apiRequest(
+    `/api/daily-reports/${encodeURIComponent(reportId)}/submit`,
+    {
+      method: "POST",
+      body: JSON.stringify({ version }),
+    }
+  );
+}
+
+// Task Time Tracking
+
+export function getActiveTaskTimer(signal) {
+  return apiRequest("/api/task-time/me/active", { signal });
+}
+
+export function startTaskTimer(taskId) {
+  return apiRequest(
+    `/api/task-time/tasks/${encodeURIComponent(taskId)}/start`,
+    { method: "POST" }
+  );
+}
+
+export function changeTaskTimer(sessionId, action, version) {
+  return apiRequest(
+    `/api/task-time/sessions/${encodeURIComponent(sessionId)}/${action}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ version }),
+    }
+  );
+}
+
+export function getTaskTimeSummary(taskId, signal) {
+  return apiRequest(
+    `/api/task-time/tasks/${encodeURIComponent(taskId)}/summary`,
+    { signal }
+  );
+}
+
+export function getTaskTimeSessions(taskId, params = {}, signal) {
+  const query = new URLSearchParams(params).toString();
+
+  return apiRequest(
+    `/api/task-time/tasks/${encodeURIComponent(taskId)}/sessions${query ? `?${query}` : ""}`,
+    { signal }
+  );
+}
+
+export function updateTaskTimeEstimate(taskId, estimatedMinutes) {
+  return apiRequest(
+    `/api/task-time/tasks/${encodeURIComponent(taskId)}/estimate`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        estimated_minutes: estimatedMinutes,
+      }),
+    }
+  );
+}
+
+export function getProjectTimeSummary(projectId, signal) {
+  return apiRequest(
+    `/api/task-time/projects/${encodeURIComponent(projectId)}/summary`,
+    { signal }
+  );
+}
+
+// Private Personal To-Do List
+
+export function getPersonalTodos(params = {}, signal) {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(
+      ([, value]) => value !== "" && value != null
+    )
+  ).toString();
+
+  return apiRequest(
+    `/api/personal-todos/${query ? `?${query}` : ""}`,
+    { signal, cache: "no-store" }
+  );
+}
+
+export function createPersonalTodo(data) {
+  return apiRequest("/api/personal-todos/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function updatePersonalTodo(id, data) {
+  return apiRequest(`/api/personal-todos/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deletePersonalTodo(id, version) {
+  return apiRequest(
+    `/api/personal-todos/${id}?version=${version}`,
+    { method: "DELETE" }
+  );
 }

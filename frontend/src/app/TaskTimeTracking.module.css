@@ -1,0 +1,99 @@
+﻿.timerPanel {
+  padding: 30px 18px;
+  text-align: center;
+  background: linear-gradient(135deg, #f7f3fc, #eeebf8);
+  border: 1px solid #e6deef;
+  border-radius: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.timerPanel p {
+  margin: 0;
+}
+
+.clock {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(35px, 6vw, 66px);
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #7549ad;
+}
+
+.timerActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+}
+
+.stopButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  color: #ac354b;
+  background: #fcebee;
+  border: 1px solid #f4d3d9;
+  border-radius: 10px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.stopButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.estimate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.estimate label {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.estimate input {
+  border: 1px solid #ded9e6;
+  border-radius: 10px;
+  padding: 12px;
+  font: inherit;
+  color: #28243b;
+  background: white;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+
+.table th {
+  background: #f7f5fa;
+  color: #746c81;
+}
+
+.table th,
+.table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid #ede9f2;
+  white-space: nowrap;
+}
+
+.table td {
+  font-variant-numeric: tabular-nums;
+}

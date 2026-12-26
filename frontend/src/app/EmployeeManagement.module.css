@@ -264,3 +264,61 @@
     font-size: 22px;
   }
 }
+
+.aiDraftBox {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #e6dcf5;
+  border-radius: 12px;
+  background: #f7f3fc;
+}
+
+.aiDraftHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #7146b5;
+}
+
+.aiDraftBox p {
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #71687e;
+}
+
+.aiDraftActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.aiDraftButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border: 1px solid #dacbec;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #7146b5;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aiDraftButton:hover:not(:disabled) {
+  background: #eee5fa;
+}
+
+.aiDraftButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.aiDraftBox .aiDraftNotice {
+  margin-top: 12px;
+  color: #7146b5;
+}
