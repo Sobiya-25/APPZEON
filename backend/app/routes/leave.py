@@ -1,4 +1,4 @@
-﻿from datetime import date
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -18,7 +18,17 @@ from app.routes.attendance import lock_user, today_ist, utc_now
 from app.schemas.leave import (
     LeaveApplyRequest,
     LeaveDecisionRequest,
+    LeaveDraftRequest,
+    LeaveDraftResponse,
+    LeaveApplicationDraftRequest,
+    LeaveApplicationDraftResponse,
     LeaveResponse,
+)
+from app.services.ai_service import (
+    AIServiceError,
+    AIRateLimitError,
+    generate_leave_draft,
+    generate_leave_application_draft,
 )
 
 
@@ -392,4 +402,119 @@ def cancel_leave(
     return leave_response(
         leave,
         current_user.full_name,
+    )
+
+
+# ---------------------------------------------------------
+# AI LEAVE DRAFT
+# Admin only. Does not modify leave status.
+# ---------------------------------------------------------
+
+@router.post(
+    "/{leave_id}/draft",
+    response_model=LeaveDraftResponse,
+)
+def generate_ai_leave_draft(
+    leave_id: str,
+    data: LeaveDraftRequest,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    record = db.execute(
+        select(
+            LeaveRequest.user_id,
+            LeaveRequest.status,
+        ).where(
+            LeaveRequest.id == leave_id
+        )
+    ).one_or_none()
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Leave request not found.",
+        )
+
+    employee_id, leave_status = record
+
+    if employee_id == current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot review your own leave request.",
+        )
+
+    if leave_status != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail="AI drafts are available only for pending leave requests.",
+        )
+
+    # Release the read-only database transaction
+    # before contacting the external AI provider.
+    db.rollback()
+
+    try:
+        draft = generate_leave_draft(data.decision)
+
+    except AIRateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+        ) from exc
+
+    except AIServiceError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+
+    return LeaveDraftResponse(
+        decision=data.decision,
+        draft=draft,
+    )
+
+
+# ---------------------------------------------------------
+# AI LEAVE APPLICATION DRAFT
+# Project Managers and Developers only.
+# ---------------------------------------------------------
+
+@router.post(
+    "/application-draft",
+    response_model=LeaveApplicationDraftResponse,
+)
+def create_leave_application_draft(
+    data: LeaveApplicationDraftRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if (
+        current_user.role not in {"developer", "project_manager"}
+        or not current_user.is_active
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to generate leave applications.",
+        )
+
+    db.rollback()
+
+    try:
+        draft = generate_leave_application_draft(data.leave_type)
+
+    except AIRateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+        ) from exc
+
+    except AIServiceError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+
+    return LeaveApplicationDraftResponse(
+        leave_type=data.leave_type,
+        draft=draft,
     )

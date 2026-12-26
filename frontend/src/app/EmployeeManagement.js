@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Clock, CalendarDays, RefreshCw } from "lucide-react";
+import { Clock, CalendarDays, RefreshCw, Sparkles } from "lucide-react";
 
 import {
   checkInAttendance,
@@ -13,6 +13,8 @@ import {
   getMyLeaveRequests,
   getLeaveRequests,
   reviewLeave,
+  generateLeaveDraft,
+  generateLeaveApplicationDraft,
   cancelLeave,
 } from "@/lib/api";
 
@@ -312,6 +314,15 @@ export function LeavePanel({ user }) {
   const [form, setForm] = useState(emptyForm);
   const [filter, setFilter] = useState("");
   const [notes, setNotes] = useState({});
+  const [draftDecisions, setDraftDecisions] = useState({});
+  const [draftBusy, setDraftBusy] = useState(null);
+  const [applicationGenerating, setApplicationGenerating] = useState(false);
+  const [applicationDraftType, setApplicationDraftType] = useState(null);
+
+  const canGenerateApplicationDraft = [
+    "developer",
+    "project_manager",
+  ].includes(user.role);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -329,6 +340,57 @@ export function LeavePanel({ user }) {
   function update(e) {
     const { name, value } = e.target;
     setForm((previous) => ({ ...previous, [name]: value }));
+
+    if (name === "reason") {
+      setApplicationDraftType(null);
+    }
+  }
+
+  async function generateApplicationDraft() {
+    if (!canGenerateApplicationDraft || busy) return;
+
+    if (
+      form.reason.trim() &&
+      !window.confirm("Replace your current reason with an AI draft?")
+    ) {
+      return;
+    }
+
+    const leaveType = form.leave_type;
+
+    setBusy(true);
+    setApplicationGenerating(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const result = await generateLeaveApplicationDraft(leaveType);
+
+      if (
+        result.leave_type !== leaveType ||
+        typeof result.draft !== "string" ||
+        !result.draft.trim()
+      ) {
+        throw new Error("AI returned an invalid leave draft.");
+      }
+
+      setForm((previous) => ({
+        ...previous,
+        reason: result.draft.trim(),
+      }));
+
+      setApplicationDraftType(leaveType);
+
+      setMessage(
+        "AI draft generated. Review and edit the reason before submitting."
+      );
+
+    } catch (err) {
+      setError(err.message || "Unable to generate leave draft.");
+    } finally {
+      setBusy(false);
+      setApplicationGenerating(false);
+    }
   }
 
   async function runAction(action, successMessage) {
@@ -352,6 +414,16 @@ export function LeavePanel({ user }) {
   async function submit(e) {
     e.preventDefault();
 
+    if (busy) return;
+
+    if (
+      applicationDraftType &&
+      applicationDraftType !== form.leave_type
+    ) {
+      setError("The leave type has changed. Edit the reason or generate a new draft.");
+      return;
+    }
+
     if (!form.reason.trim() || form.end_date < form.start_date) {
       setError("Please provide a valid reason and date range.");
       return;
@@ -362,10 +434,82 @@ export function LeavePanel({ user }) {
       "Leave request submitted successfully."
     );
 
-    if (success) setForm(emptyForm());
+    if (success) {
+      setForm(emptyForm());
+      setApplicationDraftType(null);
+    }
+  }
+
+  async function generateDraft(id, decision) {
+    if (!isAdmin || busy) return;
+
+    if (
+      notes[id]?.trim() &&
+      !window.confirm("Replace the current review note with an AI draft?")
+    ) {
+      return;
+    }
+
+    setBusy(true);
+    setDraftBusy({ id, decision });
+    setError("");
+    setMessage("");
+
+    try {
+      const result = await generateLeaveDraft(id, decision);
+
+      if (
+        result.decision !== decision ||
+        typeof result.draft !== "string" ||
+        !result.draft.trim()
+      ) {
+        throw new Error("AI returned an invalid draft.");
+      }
+
+      setNotes((previous) => ({
+        ...previous,
+        [id]: result.draft.trim(),
+      }));
+
+      setDraftDecisions((previous) => ({
+        ...previous,
+        [id]: decision,
+      }));
+
+      setMessage("AI draft generated. Review it before submitting.");
+
+    } catch (err) {
+      setError(err.message || "Unable to generate AI draft.");
+    } finally {
+      setBusy(false);
+      setDraftBusy(null);
+    }
+  }
+
+  function updateReviewNote(id, value) {
+    setNotes((previous) => ({
+      ...previous,
+      [id]: value,
+    }));
+
+    if (!value.trim()) {
+      setDraftDecisions((previous) => ({
+        ...previous,
+        [id]: null,
+      }));
+    }
   }
 
   function decide(id, status) {
+    if (
+      notes[id]?.trim() &&
+      draftDecisions[id] &&
+      draftDecisions[id] !== status
+    ) {
+      setError("Generate a matching draft or clear the existing AI note.");
+      return;
+    }
+
     runAction(
       () => reviewLeave(id, {
         status,
@@ -410,7 +554,7 @@ export function LeavePanel({ user }) {
           <form onSubmit={submit} className={styles.form}>
             <label className={styles.field}>
               Leave type
-              <select name="leave_type" value={form.leave_type} onChange={update}>
+              <select name="leave_type" value={form.leave_type} onChange={update} disabled={applicationGenerating}>
                 <option value="casual">Casual Leave</option>
                 <option value="sick">Sick Leave</option>
                 <option value="annual">Annual Leave</option>
@@ -431,9 +575,53 @@ export function LeavePanel({ user }) {
               </label>
             </div>
 
+            {canGenerateApplicationDraft && (
+              <div className={styles.aiDraftBox}>
+                <div className={styles.aiDraftHeader}>
+                  <Sparkles size={18} />
+                  <strong>AI Leave Request Writer</strong>
+                </div>
+
+                <p>
+                  Generate a professional draft based on your
+                  selected leave type. No personal reason is sent to AI.
+                </p>
+
+                <div className={styles.aiDraftActions}>
+                  <button
+                    type="button"
+                    className={styles.aiDraftButton}
+                    disabled={busy}
+                    onClick={generateApplicationDraft}
+                  >
+                    <Sparkles size={15} />
+                    {applicationGenerating
+                      ? "Generating..."
+                      : "Generate AI Draft"}
+                  </button>
+                </div>
+
+                {applicationDraftType && (
+                  <p className={styles.aiDraftNotice} role="status">
+                    {applicationDraftType !== form.leave_type
+                      ? "Leave type changed. Edit your reason or generate a new draft."
+                      : "Review the generated text to ensure it accurately reflects your reason before submitting."}
+                  </p>
+                )}
+              </div>
+            )}
+
             <label className={styles.field}>
               Reason
-              <textarea name="reason" value={form.reason} onChange={update} rows={3} maxLength={1000} required />
+              <textarea
+                name="reason"
+                value={form.reason}
+                onChange={update}
+                rows={3}
+                maxLength={1000}
+                disabled={applicationGenerating}
+                required
+              />
             </label>
 
             <div className={styles.actions}>
@@ -485,25 +673,71 @@ export function LeavePanel({ user }) {
 
               {isAdmin && item.status === "pending" && (
                 <>
+                  <div className={styles.aiDraftBox}>
+                    <div className={styles.aiDraftHeader}>
+                      <Sparkles size={18} />
+                      <strong>AI Leave Assistant</strong>
+                    </div>
+
+                    <p>
+                      Generate an editable review note.
+                      You make the final decision.
+                    </p>
+
+                    <div className={styles.aiDraftActions}>
+                      <button
+                        type="button"
+                        className={styles.aiDraftButton}
+                        disabled={busy}
+                        onClick={() => generateDraft(item.id, "approved")}
+                      >
+                        <Sparkles size={15} />
+                        {draftBusy?.id === item.id &&
+                         draftBusy?.decision === "approved"
+                          ? "Generating..."
+                          : "Generate approval draft"}
+                      </button>
+
+                      <button
+                        type="button"
+                        className={styles.aiDraftButton}
+                        disabled={busy}
+                        onClick={() => generateDraft(item.id, "rejected")}
+                      >
+                        <Sparkles size={15} />
+                        {draftBusy?.id === item.id &&
+                         draftBusy?.decision === "rejected"
+                          ? "Generating..."
+                          : "Generate rejection draft"}
+                      </button>
+                    </div>
+
+                    {draftDecisions[item.id] && notes[item.id]?.trim() && (
+                      <p className={styles.aiDraftNotice} role="status">
+                        AI draft for {draftDecisions[item.id]} decision.
+                        Review before submitting. To change the decision,
+                        generate a matching draft or clear the note.
+                      </p>
+                    )}
+                  </div>
+
                   <label className={styles.field}>
                     Review note (optional)
                     <textarea
                       rows={2}
                       maxLength={1000}
                       value={notes[item.id] || ""}
-                      onChange={(e) => setNotes((previous) => ({
-                        ...previous,
-                        [item.id]: e.target.value,
-                      }))}
+                      disabled={busy}
+                      onChange={(e) => updateReviewNote(item.id, e.target.value)}
                     />
                   </label>
 
                   <div className={styles.actions}>
-                    <button className={styles.approve} disabled={busy} onClick={() => decide(item.id, "approved")}>
+                    <button className={styles.approve} disabled={busy || (Boolean(notes[item.id]?.trim()) && draftDecisions[item.id] === "rejected")} onClick={() => decide(item.id, "approved")}>
                       Approve
                     </button>
 
-                    <button className={styles.reject} disabled={busy} onClick={() => decide(item.id, "rejected")}>
+                    <button className={styles.reject} disabled={busy || (Boolean(notes[item.id]?.trim()) && draftDecisions[item.id] === "approved")} onClick={() => decide(item.id, "rejected")}>
                       Reject
                     </button>
                   </div>

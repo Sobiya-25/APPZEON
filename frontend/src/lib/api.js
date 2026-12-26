@@ -356,3 +356,17 @@ export async function downloadTaskAttachment(
 
   return response.blob();
 }
+
+export function generateLeaveDraft(leaveId, decision) {
+  return apiRequest(`/api/leave/${encodeURIComponent(leaveId)}/draft`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
+}
+
+export function generateLeaveApplicationDraft(leaveType) {
+  return apiRequest("/api/leave/application-draft", {
+    method: "POST",
+    body: JSON.stringify({ leave_type: leaveType }),
+  });
+}
