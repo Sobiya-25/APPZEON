@@ -59,6 +59,11 @@ export default function ProjectProgressPanel({ projects }) {
               )
             );
 
+            const verifiedPercentage = Math.max(
+              0,
+              Math.min(100, Number(project.verification_percentage) || 0)
+            );
+
             return (
               <article
                 key={project.project_id}
@@ -131,6 +136,37 @@ export default function ProjectProgressPanel({ projects }) {
                     ? "No tasks assigned yet"
                     : `${project.completed_tasks} of ${project.total_tasks} tasks completed`}
                 </p>
+
+                {project.verification_percentage != null && (
+                  <>
+                    <div className={styles.progressHeading}>
+                      <span>Final admin verification</span>
+                      <strong className={styles.complete}>
+                        {Number(verifiedPercentage.toFixed(2))}%
+                      </strong>
+                    </div>
+
+                    <div
+                      className={styles.track}
+                      role="progressbar"
+                      aria-label={project.project_name + " admin verification"}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={verifiedPercentage}
+                    >
+                      <div
+                        className={styles.completedFill}
+                        style={{ width: `${verifiedPercentage}%` }}
+                      />
+                    </div>
+
+                    <p className={styles.caption}>
+                      {project.verified_tasks} verified |
+                      {" "}{project.awaiting_verification_tasks} awaiting verification
+                      {" "}| {project.changes_requested_tasks} need changes
+                    </p>
+                  </>
+                )}
 
                 <div className={styles.stats}>
                   <div>

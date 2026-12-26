@@ -73,6 +73,25 @@ def dashboard_summary(
         Task.status != "completed",
     )
 
+    verified_tasks = count_tasks(
+        Task.status == "completed",
+        Task.admin_verification_status == "verified",
+    )
+
+    awaiting_verification_tasks = count_tasks(
+        Task.status == "completed",
+        Task.admin_verification_status == "awaiting_verification",
+    )
+
+    changes_requested_tasks = count_tasks(
+        Task.admin_verification_status == "changes_requested",
+    )
+
+    verification_percentage = (
+        round(verified_tasks * 100 / total_tasks, 2)
+        if total_tasks else 0
+    )
+
     completion = (
         round(completed * 100 / total_tasks, 2)
         if total_tasks else 0
@@ -99,6 +118,17 @@ def dashboard_summary(
             select(
                 Task.project_id.label("project_id"),
                 func.count(Task.id).label("total_tasks"),
+                func.count(Task.id).filter(
+                    Task.status == "completed",
+                    Task.admin_verification_status == "verified",
+                ).label("verified_tasks"),
+                func.count(Task.id).filter(
+                    Task.status == "completed",
+                    Task.admin_verification_status == "awaiting_verification",
+                ).label("awaiting_verification_tasks"),
+                func.count(Task.id).filter(
+                    Task.admin_verification_status == "changes_requested",
+                ).label("changes_requested_tasks"),
                 func.count(Task.id).filter(
                     Task.status == "completed"
                 ).label("completed_tasks"),
@@ -131,6 +161,15 @@ def dashboard_summary(
                 func.coalesce(
                     task_counts.c.total_tasks, 0
                 ).label("total_tasks"),
+                func.coalesce(
+                    task_counts.c.verified_tasks, 0
+                ).label("verified_tasks"),
+                func.coalesce(
+                    task_counts.c.awaiting_verification_tasks, 0
+                ).label("awaiting_verification_tasks"),
+                func.coalesce(
+                    task_counts.c.changes_requested_tasks, 0
+                ).label("changes_requested_tasks"),
                 func.coalesce(
                     task_counts.c.completed_tasks, 0
                 ).label("completed_tasks"),
@@ -174,6 +213,15 @@ def dashboard_summary(
                 else 0
             )
 
+            project["verification_percentage"] = (
+                round(
+                    project["verified_tasks"] * 100
+                    / project["total_tasks"],
+                    2,
+                )
+                if project["total_tasks"] else 0
+            )
+
             project_progress.append(project)
 
     return {
@@ -188,6 +236,10 @@ def dashboard_summary(
         "completed_tasks": completed,
         "overdue_tasks": overdue,
         "completion_percentage": completion,
+        "verified_tasks": verified_tasks,
+        "awaiting_verification_tasks": awaiting_verification_tasks,
+        "changes_requested_tasks": changes_requested_tasks,
+        "verification_percentage": verification_percentage,
         "charts": {
             "task_status": [
                 {"label": str(label), "value": count}

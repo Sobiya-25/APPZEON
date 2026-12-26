@@ -158,10 +158,19 @@ export function deleteTask(taskId) {
   });
 }
 
-export function submitTaskForReview(taskId) {
+export function submitTaskForReview(taskId, data) {
   return apiRequest(`/api/tasks/${taskId}/submit-review`, {
     method: "POST",
+    body: JSON.stringify(data),
   });
+}
+
+export function getTaskSubmissions(taskId, skip = 0, limit = 20) {
+  const query = new URLSearchParams({ skip, limit });
+
+  return apiRequest(
+    `/api/tasks/${taskId}/submissions?${query}`
+  );
 }
 
 // Comments
@@ -376,4 +385,26 @@ export function generateTaskDescriptionDraft(title) {
     method: "POST",
     body: JSON.stringify({ title }),
   });
+}
+
+export function getAdminVerificationQueue(skip = 0, limit = 10) {
+  return apiRequest(
+    `/api/tasks/admin-verification/queue?skip=${skip}&limit=${limit}`
+  );
+}
+
+export function reviewAdminVerification(taskId, data) {
+  return apiRequest(
+    `/api/tasks/${encodeURIComponent(taskId)}/admin-verification`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }
+  );
+}
+
+export function getTaskVerificationHistory(taskId, skip = 0, limit = 20) {
+  return apiRequest(
+    `/api/tasks/${encodeURIComponent(taskId)}/admin-verification/history?skip=${skip}&limit=${limit}`
+  );
 }

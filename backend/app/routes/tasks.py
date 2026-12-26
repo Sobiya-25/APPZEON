@@ -7,6 +7,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.entities import TaskSubmission
+from app.schemas.task import (
+    TaskSubmissionRequest,
+    TaskSubmissionResponse,
+)
 from app.models.entities import (
     ActivityLog,
     Notification,
@@ -16,6 +21,10 @@ from app.models.entities import (
     User,
 )
 from app.routes.auth import get_current_user
+from app.schemas.task import (
+    TaskAdminVerificationRequest,
+    TaskAdminVerificationHistoryEntry,
+)
 from app.schemas.task import (
     TaskCreateRequest,
     TaskDescriptionDraftRequest,
@@ -217,6 +226,15 @@ def task_to_response(
         due_date=task.due_date,
         submitted_for_review=task.submitted_for_review,
         progress=task.progress,
+        admin_verification_status=task.admin_verification_status,
+        admin_verification_version=task.admin_verification_version,
+        admin_reviewed_by=task.admin_reviewed_by,
+        admin_reviewed_name=(
+            get_user_name(db, task.admin_reviewed_by)
+            if task.admin_reviewed_by else None
+        ),
+        admin_reviewed_at=task.admin_reviewed_at,
+        admin_review_note=task.admin_review_note,
         created_at=task.created_at,
         updated_at=task.updated_at,
         is_overdue=(
@@ -816,6 +834,39 @@ def update_task(
 
             require_project_manager(current_user)
 
+            if task.status == "completed":
+                raise HTTPException(
+                    status_code=409,
+                    detail="PM-approved tasks are locked for admin verification.",
+                )
+
+            if task.status == "in_review" and fields != {"status"}:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Return submitted work for changes before editing.",
+                )
+
+            if (
+                data.status == "completed"
+                and (
+                    task.status != "in_review"
+                    or not task.submitted_for_review
+                )
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Developer submission is required before PM approval.",
+                )
+
+            if (
+                data.status == "in_review"
+                and task.status != "in_review"
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Only developers can submit work for review.",
+                )
+
             if "assigned_to" in fields:
 
                 if not data.assigned_to:
@@ -898,6 +949,45 @@ def update_task(
             if task.status == "completed":
                 task.progress = 100
                 task.submitted_for_review = False
+
+                task.admin_verification_status = "awaiting_verification"
+                task.admin_verification_version += 1
+                task.admin_reviewed_by = None
+                task.admin_reviewed_at = None
+                task.admin_review_note = None
+
+                log_task_activity(
+                    db,
+                    current_user.id,
+                    "task_admin_verification_requested",
+                    task,
+                    (
+                        f"Requested admin verification for '{task.title}', "
+                        f"round {task.admin_verification_version}."
+                    ),
+                )
+
+                admin_ids = db.scalars(
+                    select(User.id).where(
+                        User.role == "admin",
+                        User.is_active.is_(True),
+                    )
+                ).all()
+
+                for admin_id in admin_ids:
+                    add_task_notification(
+                        db,
+                        task,
+                        current_user,
+                        admin_id,
+                        "admin",
+                        "review_feedback",
+                        "Task awaiting final verification",
+                        (
+                            f"{current_user.full_name} approved "
+                            f"'{task.title}'. Admin verification required."
+                        ),
+                    )
 
             elif task.status != "in_review":
                 task.submitted_for_review = False
@@ -1064,6 +1154,7 @@ def update_task(
 )
 def submit_task_for_review(
     task_id: str,
+    data: TaskSubmissionRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1093,6 +1184,19 @@ def submit_task_for_review(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="This task has already been submitted for review.",
             )
+
+        db.add(
+            TaskSubmission(
+                task_id=task.id,
+                submitted_by=current_user.id,
+                submitted_by_name=current_user.full_name,
+                completion_description=data.completion_description,
+                github_repo_url=data.github_repo_url,
+                branch_name=data.branch_name,
+                github_pr_url=data.github_pr_url,
+                testing_notes=data.testing_notes,
+            )
+        )
 
         task.status = "in_review"
         task.submitted_for_review = True
@@ -1164,6 +1268,15 @@ def delete_task(
             current_user,
             for_update=True,
         )
+
+        if (
+            task.status == "completed"
+            or task.admin_verification_version > 0
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Tasks with verification history cannot be deleted.",
+            )
 
         log_task_activity(
             db,
@@ -1238,3 +1351,231 @@ def create_task_description_draft(
         title=data.title,
         draft=draft,
     )
+
+@router.patch(
+    "/{task_id}/admin-verification",
+    response_model=TaskResponse,
+)
+def review_admin_verification(
+    task_id: str,
+    data: TaskAdminVerificationRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "admin" or not current_user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Only active admins can perform final verification.",
+        )
+
+    try:
+        task = get_task_for_user(
+            db,
+            task_id,
+            current_user,
+            for_update=True,
+        )
+
+        if (
+            task.status != "completed"
+            or task.admin_verification_status != "awaiting_verification"
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Task is not awaiting admin verification.",
+            )
+
+        if task.admin_verification_version != data.version:
+            raise HTTPException(
+                status_code=409,
+                detail="Verification request is outdated. Refresh the task.",
+            )
+
+        now = datetime.now(timezone.utc)
+
+        task.admin_verification_status = data.decision
+        task.admin_reviewed_by = current_user.id
+        task.admin_reviewed_at = now
+        task.admin_review_note = data.review_note or None
+        task.updated_at = now
+
+        if data.decision == "verified":
+            action = "task_admin_verified"
+            title = "Task verified by admin"
+            message = f"'{task.title}' passed final admin verification."
+
+        else:
+            action = "task_admin_changes_requested"
+            title = "Admin requested corrections"
+
+            task.status = "in_progress"
+            task.submitted_for_review = False
+
+            message = (
+                f"'{task.title}' requires corrections "
+                "and has been returned to In Progress."
+            )
+
+        if data.review_note:
+            message += f" Remarks: {data.review_note}"
+
+        log_task_activity(
+            db,
+            current_user.id,
+            action,
+            task,
+            f"Round {task.admin_verification_version}: {message}",
+        )
+
+        notify_project_manager(
+            db,
+            task,
+            current_user,
+            "review_feedback",
+            title,
+            message,
+        )
+
+        notify_assigned_developer(
+            db,
+            task,
+            current_user,
+            "review_feedback",
+            title,
+            message,
+        )
+
+        db.commit()
+        db.refresh(task)
+
+        return task_to_response(db, task)
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.exception("Admin verification failed.")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save admin verification.",
+        ) from exc
+
+@router.get(
+    "/{task_id}/admin-verification/history",
+    response_model=list[TaskAdminVerificationHistoryEntry],
+)
+def get_admin_verification_history(
+    task_id: str,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    task = get_task_for_user(db, task_id, current_user)
+
+    rows = db.execute(
+        select(ActivityLog, User.full_name)
+        .outerjoin(User, User.id == ActivityLog.user_id)
+        .where(
+            ActivityLog.entity_type == "task",
+            ActivityLog.entity_id == task.id,
+            ActivityLog.action.in_([
+                "task_admin_verification_requested",
+                "task_admin_verified",
+                "task_admin_changes_requested",
+            ]),
+        )
+        .order_by(
+            ActivityLog.created_at.desc(),
+            ActivityLog.id.desc(),
+        )
+        .offset(skip)
+        .limit(limit)
+    ).all()
+
+    return [
+        TaskAdminVerificationHistoryEntry(
+            id=activity.id,
+            action=activity.action,
+            reviewer_name=reviewer_name,
+            details=activity.details,
+            created_at=activity.created_at,
+        )
+        for activity, reviewer_name in rows
+    ]
+
+@router.get(
+    "/admin-verification/queue",
+    response_model=list[TaskResponse],
+)
+def list_admin_verification_queue(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "admin" or not current_user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Only admins can access the final verification queue.",
+        )
+
+    statement = (
+        select(Task)
+        .where(
+            Task.status == "completed",
+            Task.admin_verification_status == "awaiting_verification",
+        )
+        .order_by(
+            Task.updated_at.asc(),
+            Task.id.asc(),
+        )
+        .offset(skip)
+        .limit(limit)
+    )
+
+    pending_tasks = db.scalars(statement).all()
+
+    return [
+        task_to_response(db, task)
+        for task in pending_tasks
+    ]
+
+
+# ---------------------------------------------------------
+# TASK SUBMISSION HISTORY
+# Accessible Admin, Project Manager and Developer.
+# ---------------------------------------------------------
+
+@router.get(
+    "/{task_id}/submissions",
+    response_model=list[TaskSubmissionResponse],
+)
+def get_task_submissions(
+    task_id: str,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    task = get_task_for_user(
+        db,
+        task_id,
+        current_user,
+    )
+
+    submissions = db.scalars(
+        select(TaskSubmission)
+        .where(TaskSubmission.task_id == task.id)
+        .order_by(
+            TaskSubmission.created_at.desc(),
+            TaskSubmission.id.desc(),
+        )
+        .offset(skip)
+        .limit(limit)
+    ).all()
+
+    return submissions

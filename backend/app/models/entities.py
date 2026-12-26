@@ -102,6 +102,16 @@ class Task(Base):
             "progress >= 0 AND progress <= 100",
             name="ck_task_progress",
         ),
+        CheckConstraint(
+            "admin_verification_status IN "
+            "('not_requested', 'awaiting_verification', "
+            "'verified', 'changes_requested')",
+            name="ck_task_admin_verification_status",
+        ),
+        CheckConstraint(
+            "admin_verification_version >= 0",
+            name="ck_task_admin_verification_version",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -136,6 +146,40 @@ class Task(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+    admin_verification_status: Mapped[str] = mapped_column(
+        String(30),
+        default="not_requested",
+        server_default="not_requested",
+        index=True,
+        nullable=False,
+    )
+
+    admin_verification_version: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+
+    admin_reviewed_by: Mapped[str | None] = mapped_column(
+        ForeignKey(
+            "users.id",
+            ondelete="SET NULL",
+            name="fk_tasks_admin_reviewed_by_users",
+        ),
+        nullable=True,
+    )
+
+    admin_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    admin_review_note: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
     )
 
 
@@ -473,6 +517,56 @@ class TaskAttachment(Base):
         LargeBinary,
         nullable=False,
         deferred=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+
+
+class TaskSubmission(Base):
+    __tablename__ = "task_submissions"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=new_id
+    )
+
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    submitted_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    submitted_by_name: Mapped[str] = mapped_column(
+        String(200), nullable=False
+    )
+
+    completion_description: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )
+
+    github_repo_url: Mapped[str | None] = mapped_column(
+        String(500), nullable=True
+    )
+
+    branch_name: Mapped[str | None] = mapped_column(
+        String(200), nullable=True
+    )
+
+    github_pr_url: Mapped[str | None] = mapped_column(
+        String(500), nullable=True
+    )
+
+    testing_notes: Mapped[str] = mapped_column(
+        Text, default="", nullable=False
     )
 
     created_at: Mapped[datetime] = mapped_column(
