@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import NotificationCenter from "./NotificationCenter";
 import TaskAttachments from "./TaskAttachments";
+import TaskBoardSwitcher from "./TaskBoardSwitcher";
 import { AttendancePanel, LeavePanel } from "./EmployeeManagement";
 import { CalendarCheck as AttendanceIcon, CalendarDays as LeaveIcon } from "lucide-react";
 import {
@@ -2272,6 +2273,30 @@ export default function Home() {
               </div>
 
               <section className="panel">
+                <TaskBoardSwitcher
+                  key={user.id}
+                  tasks={filteredTasks}
+                  projects={projects}
+                  userRole={user.role}
+                  loading={loading && tasks.length === 0}
+                  onStatus={
+                    user.role === "developer" || canManageTasks
+                      ? changeTaskStatus
+                      : null
+                  }
+                  onReview={
+                    user.role === "developer" ? submitReview : null
+                  }
+                  onApprove={canManageTasks ? approveTask : null}
+                  onSendBack={canManageTasks ? sendTaskBack : null}
+                  onOpenTask={openTaskDetails}
+                  onComments={
+                    user.role === "project_manager" ||
+                    user.role === "developer"
+                      ? openComments
+                      : null
+                  }
+                >
                 <TaskTable
                   tasks={paginatedTasks}
                   userRole={user.role}
@@ -2351,6 +2376,7 @@ export default function Home() {
                     </Button>
                   </div>
                 </div>
+                </TaskBoardSwitcher>
               </section>
             </>
           )}
