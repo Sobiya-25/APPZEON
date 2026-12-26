@@ -345,6 +345,25 @@ def validate_and_add_project_member(
 # Developer: Own assigned tasks only.
 # ---------------------------------------------------------
 
+def require_no_open_task_timer(db: Session, task_id: str):
+    from app.models.entities import TaskTimeSession
+
+    session_id = db.scalar(
+        select(TaskTimeSession.id)
+        .where(
+            TaskTimeSession.task_id == task_id,
+            TaskTimeSession.stopped_at.is_(None),
+        )
+        .limit(1)
+    )
+
+    if session_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Stop the open task timer before continuing.",
+        )
+
+
 def get_task_for_user(
     db: Session,
     task_id: str,
@@ -748,6 +767,21 @@ def update_task(
             current_user,
             for_update=True,
         )
+
+        if (
+            (
+                "assigned_to" in data.model_fields_set
+                and data.assigned_to is not None
+                and data.assigned_to != task.assigned_to
+            )
+            or (
+                "status" in data.model_fields_set
+                and data.status is not None
+                and data.status != task.status
+                and data.status != "in_progress"
+            )
+        ):
+            require_no_open_task_timer(db, task.id)
 
         fields = data.model_fields_set
 
@@ -1173,6 +1207,8 @@ def submit_task_for_review(
             for_update=True,
         )
 
+        require_no_open_task_timer(db, task.id)
+
         if task.status == "completed":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -1268,6 +1304,8 @@ def delete_task(
             current_user,
             for_update=True,
         )
+
+        require_no_open_task_timer(db, task.id)
 
         if (
             task.status == "completed"

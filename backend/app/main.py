@@ -18,6 +18,7 @@ from app.routes.activity import router as activity_router
 from app.routes.attendance import router as attendance_router
 from app.routes.leave import router as leave_router
 from app.routes.notifications import router as notifications_router
+from app.routes.task_time import router as task_time_router
 from app.routes.daily_reports import router as daily_reports_router
 
 
@@ -58,6 +59,7 @@ app.include_router(activity_router)
 app.include_router(attendance_router)
 app.include_router(leave_router)
 app.include_router(notifications_router)
+app.include_router(task_time_router)
 app.include_router(daily_reports_router)
 
 # Root endpoint

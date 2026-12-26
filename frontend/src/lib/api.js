@@ -447,3 +447,61 @@ export function submitDailyReport(reportId, version) {
     }
   );
 }
+
+// Task Time Tracking
+
+export function getActiveTaskTimer(signal) {
+  return apiRequest("/api/task-time/me/active", { signal });
+}
+
+export function startTaskTimer(taskId) {
+  return apiRequest(
+    `/api/task-time/tasks/${encodeURIComponent(taskId)}/start`,
+    { method: "POST" }
+  );
+}
+
+export function changeTaskTimer(sessionId, action, version) {
+  return apiRequest(
+    `/api/task-time/sessions/${encodeURIComponent(sessionId)}/${action}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ version }),
+    }
+  );
+}
+
+export function getTaskTimeSummary(taskId, signal) {
+  return apiRequest(
+    `/api/task-time/tasks/${encodeURIComponent(taskId)}/summary`,
+    { signal }
+  );
+}
+
+export function getTaskTimeSessions(taskId, params = {}, signal) {
+  const query = new URLSearchParams(params).toString();
+
+  return apiRequest(
+    `/api/task-time/tasks/${encodeURIComponent(taskId)}/sessions${query ? `?${query}` : ""}`,
+    { signal }
+  );
+}
+
+export function updateTaskTimeEstimate(taskId, estimatedMinutes) {
+  return apiRequest(
+    `/api/task-time/tasks/${encodeURIComponent(taskId)}/estimate`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        estimated_minutes: estimatedMinutes,
+      }),
+    }
+  );
+}
+
+export function getProjectTimeSummary(projectId, signal) {
+  return apiRequest(
+    `/api/task-time/projects/${encodeURIComponent(projectId)}/summary`,
+    { signal }
+  );
+}

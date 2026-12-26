@@ -2,6 +2,7 @@
 import uuid
 from datetime import datetime, timezone, date
 
+from sqlalchemy import BigInteger, Index, text as sql_text
 from sqlalchemy import (
     String,
     Text,
@@ -92,6 +93,12 @@ class Task(Base):
 
     __table_args__ = (
         CheckConstraint(
+            "estimated_minutes IS NULL OR "
+            "(estimated_minutes >= 1 AND estimated_minutes <= 60000)",
+            name="ck_task_estimated_minutes",
+        ),
+
+        CheckConstraint(
             "priority IN ('low', 'medium', 'high', 'critical')",
             name="ck_task_priority",
         ),
@@ -141,6 +148,12 @@ class Task(Base):
 
     submitted_for_review: Mapped[bool] = mapped_column(Boolean, default=False)
     progress: Mapped[int] = mapped_column(Integer, default=0)
+
+    estimated_minutes: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
@@ -648,6 +661,109 @@ class DailyWorkReport(Base):
         DateTime(timezone=True),
         default=utc_now,
         nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        nullable=False,
+    )
+
+
+
+class TaskTimeSession(Base):
+    __tablename__ = "task_time_sessions"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('running', 'paused', 'stopped')",
+            name="ck_task_time_session_status",
+        ),
+        CheckConstraint(
+            "accumulated_ms >= 0",
+            name="ck_task_time_session_duration",
+        ),
+        CheckConstraint(
+            "version >= 1",
+            name="ck_task_time_session_version",
+        ),
+        CheckConstraint(
+            "(status = 'running' AND running_since IS NOT NULL "
+            "AND stopped_at IS NULL) OR "
+            "(status = 'paused' AND running_since IS NULL "
+            "AND stopped_at IS NULL) OR "
+            "(status = 'stopped' AND running_since IS NULL "
+            "AND stopped_at IS NOT NULL)",
+            name="ck_task_time_session_state",
+        ),
+        CheckConstraint(
+            "(running_since IS NULL OR running_since >= started_at) "
+            "AND (stopped_at IS NULL OR stopped_at >= started_at)",
+            name="ck_task_time_session_timestamps",
+        ),
+        Index(
+            "uq_task_time_sessions_open_developer",
+            "developer_id",
+            unique=True,
+            postgresql_where=sql_text("stopped_at IS NULL"),
+            sqlite_where=sql_text("stopped_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=new_id,
+    )
+
+    task_id: Mapped[str] = mapped_column(
+        ForeignKey("tasks.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+
+    developer_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id"),
+        index=True,
+        nullable=False,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="running",
+        server_default="running",
+        nullable=False,
+    )
+
+    accumulated_ms: Mapped[int] = mapped_column(
+        BigInteger,
+        default=0,
+        server_default=sql_text("0"),
+        nullable=False,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default=sql_text("1"),
+        nullable=False,
+    )
+
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+    )
+
+    running_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    stopped_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     updated_at: Mapped[datetime] = mapped_column(

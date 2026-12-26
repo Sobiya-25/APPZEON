@@ -1,4 +1,7 @@
 "use client";
+import TaskTimeTracking from "./TaskTimeTracking";
+import { Clock3 as TimeTrackingNavIcon } from "lucide-react";
+
 import DailyReports from "./DailyReports";
 import { ClipboardList as DailyReportsNavIcon } from "lucide-react";
 
@@ -92,6 +95,7 @@ const NAV_ITEMS = [
   { id: "leave", label: "Leave Management", icon: LeaveIcon },
   { id: "users", label: "Team members", icon: Users, roles: ["admin"] },
   { id: "daily-reports", label: "Daily Reports", icon: DailyReportsNavIcon },
+  { id: "time-tracking", label: "Time Tracking", icon: TimeTrackingNavIcon },
   { id: "activity", label: "Activity", icon: Activity },
   { id: "profile", label: "My profile", icon: UserCircle },
 ];
@@ -2476,6 +2480,15 @@ export default function Home() {
               key={user.id}
               user={user}
               projects={projects}
+            />
+          )}
+
+          {activePage === "time-tracking" && (
+            <TaskTimeTracking
+              key={user.id}
+              user={user}
+              projects={projects}
+              tasks={tasks}
             />
           )}
 
