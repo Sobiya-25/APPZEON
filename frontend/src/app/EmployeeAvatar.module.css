@@ -1,0 +1,204 @@
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #eee6f8;
+  color: #7549b6;
+  font-weight: 700;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.manager {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 18px;
+  background: #f8f5fb;
+  border: 1px solid #e8e1f0;
+  border-radius: 12px;
+  margin: 16px 0;
+  text-align: left;
+}
+
+.label {
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #392b49;
+}
+
+.label input {
+  max-width: 100%;
+  font: inherit;
+}
+
+.help {
+  margin: 10px 0;
+  color: #777181;
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.primary,
+.danger {
+  padding: 11px 16px;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.primary {
+  color: white;
+  background: #7549b6;
+}
+
+.danger {
+  color: #a63650;
+  background: #fce8ed;
+}
+
+.primary:disabled,
+.danger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.error {
+  color: #ad2948;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+.success {
+  color: #287b58;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+.ownProfile {
+  display: flex;
+  width: 100%;
+  max-width: 480px;
+  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.employeeCode {
+  color: #7549b6;
+  background: #f1ebf9;
+  border-radius: 8px;
+  padding: 7px 12px;
+}
+
+
+/* Complete employee profile */
+
+.ownProfile {
+  width: 100%;
+  max-width: 1050px;
+  margin: 0 auto;
+}
+
+.ownProfile > .manager {
+  max-width: 460px;
+}
+
+.profileIdentity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.profileIdentity h2 {
+  margin: 0;
+  color: #292137;
+  font-size: 24px;
+}
+
+.profileIdentity p {
+  margin: 0;
+  color: #777181;
+}
+
+.employeeInformation {
+  width: 100%;
+  text-align: left;
+}
+
+.profileGroup {
+  width: 100%;
+  padding-top: 23px;
+  margin-top: 24px;
+  border-top: 1px solid #e9e4ef;
+}
+
+.profileGroup h3 {
+  margin: 0 0 18px;
+  font-size: 18px;
+  color: #67439c;
+}
+
+.profileGrid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+}
+
+.profileField {
+  background: #f6f3fa;
+  padding: 17px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profileField span {
+  color: #777181;
+  font-size: 13px;
+}
+
+.profileField strong {
+  color: #292137;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.skillList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.skillChip {
+  display: inline-block;
+  background: #eee7f8;
+  color: #684398;
+  padding: 8px 13px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}

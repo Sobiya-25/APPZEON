@@ -1,0 +1,334 @@
+
+.planner {
+  display: grid;
+  gap: 24px;
+  color: #292137;
+}
+
+.header, .sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.header h1 {
+  font-size: 30px;
+  font-weight: 600;
+  margin: 10px 0;
+}
+
+.header p, .sectionHeader p, .muted {
+  color: #797381;
+}
+
+.eyebrow {
+  color: #7549b6 !important;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+}
+
+.stat {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  background: #fff;
+  border: 1px solid #e8e3ed;
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.stat span {
+  font-size: 14px;
+  color: #797381;
+}
+
+.stat strong {
+  font-size: 32px;
+  color: #7549b6;
+}
+
+.panel {
+  background: white;
+  border: 1px solid #e8e3ed;
+  padding: 24px;
+  border-radius: 16px;
+  min-width: 0;
+}
+
+.panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  margin: 0 0 16px;
+}
+
+.meetingGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.meeting {
+  background: #f6f3fa;
+  border-left: 4px solid #7549b6;
+  border-radius: 12px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+.meeting h3, .activity h3 {
+  font-size: 17px;
+  margin: 14px 0;
+}
+
+.meeting p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #797381;
+  line-height: 1.6;
+}
+
+.primary, .secondary, .completeButton, .cancelButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 15px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.primary {
+  color: white;
+  background: #7549b6;
+}
+
+.secondary {
+  color: #7549b6;
+  background: #f6f3fa;
+  border-color: #e5deee;
+}
+
+.completeButton {
+  color: #187451;
+  background: #e4f5ec;
+}
+
+.cancelButton {
+  color: #9c3654;
+  background: #fcebf0;
+}
+
+.planner button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.formGrid label, .filters label {
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.formGrid input,
+.formGrid select,
+.formGrid textarea,
+.filters input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #ddd8e5;
+  border-radius: 9px;
+  padding: 12px;
+  background: white;
+  color: #292137;
+  font: inherit;
+}
+
+.formGrid textarea {
+  resize: vertical;
+}
+
+.filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.timeline {
+  display: grid;
+  gap: 14px;
+  margin: 20px 0;
+}
+
+.activity {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 20px;
+  border: 1px solid #e8e3ed;
+  border-radius: 12px;
+}
+
+.dateBlock {
+  min-width: 130px;
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  font-size: 13px;
+  color: #7549b6;
+}
+
+.dateBlock span {
+  color: #797381;
+}
+
+.activityBody {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activityBody p {
+  color: #706a79;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  margin: 0 0 14px;
+}
+
+.tags, .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.badge, .category, .highPriority, .completed {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 20px;
+  padding: 7px 11px;
+  text-transform: capitalize;
+}
+
+.badge {
+  color: #7549b6;
+  background: #eee6f8;
+}
+
+.category {
+  color: #68616f;
+  background: #f1eff3;
+}
+
+.highPriority {
+  color: #a03853;
+  background: #fae7ee;
+}
+
+.completed {
+  color: #187451;
+  background: #e4f5ec;
+}
+
+.empty {
+  text-align: center;
+  padding: 32px 16px;
+  color: #797381;
+  background: #f8f6fa;
+  border-radius: 12px;
+}
+
+.success, .error {
+  padding: 15px;
+  border-radius: 10px;
+}
+
+.success {
+  color: #187451;
+  background: #e4f5ec;
+}
+
+.error {
+  color: #a03853;
+  background: #fae7ee;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20px 0;
+}
+
+.muted {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .activity {
+    flex-wrap: wrap;
+  }
+
+  .activityBody {
+    flex-basis: 65%;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  .activity {
+    flex-direction: column;
+  }
+
+  .formGrid, .stats, .meetingGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* Daily Planner automatic form scrolling */
+
+.formPanel {
+  scroll-margin-top: 120px;
+}
+

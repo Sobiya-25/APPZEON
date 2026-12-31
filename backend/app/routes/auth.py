@@ -12,6 +12,7 @@ from app.core.security import (
     verify_password,
 )
 from app.database import get_db
+from app.models.entities import EmployeeProfile
 from app.models.entities import User
 from app.schemas.auth import (
     LoginRequest,
@@ -60,6 +61,11 @@ def register(
     db.add(user)
 
     try:
+        db.flush()
+
+        # Automatically create the employee profile.
+        db.add(EmployeeProfile(user_id=user.id))
+
         db.commit()
         db.refresh(user)
 
@@ -127,7 +133,10 @@ def login(
     )
 
 
+from fastapi import Request as HRAccessRequest
+
 def get_current_user(
+    request: HRAccessRequest,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: Session = Depends(get_db),
 ) -> User:
@@ -175,6 +184,50 @@ def get_current_user(
             detail="Session expired. Please log in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+    if user.role == "hr":
+        route = getattr(request.scope.get("route"), "path", "")
+
+        allowed = {
+            ("GET", "/api/auth/me"),
+            ("POST", "/api/leave/apply"),
+            ("GET", "/api/leave/my-requests"),
+            ("POST", "/api/leave/application-draft"),
+            ("GET", "/api/employee-profiles/me"),
+            ("GET", "/api/employee-profiles/{user_id}/photo"),
+            ("PUT", "/api/employee-profiles/{user_id}/photo"),
+            ("DELETE", "/api/employee-profiles/{user_id}/photo"),
+            ("GET", "/api/attendance/today"),
+            ("GET", "/api/attendance/history"),
+            ("GET", "/api/attendance/team"),
+            ("POST", "/api/attendance/check-in"),
+            ("POST", "/api/attendance/check-out"),
+            ("GET", "/api/availability/calendar"),
+            ("GET", "/api/meetings/"),
+            ("GET", "/api/meetings/options"),
+            ("GET", "/api/meetings/{meeting_id}"),
+            ("POST", "/api/meetings/"),
+            ("PATCH", "/api/meetings/{meeting_id}"),
+            ("PATCH", "/api/meetings/{meeting_id}/status"),
+            ("PATCH", "/api/meetings/{meeting_id}/rsvp"),
+            ("GET", "/api/personal-todos/"),
+            ("POST", "/api/personal-todos/"),
+            ("GET", "/api/personal-todos/{todo_id}"),
+            ("PATCH", "/api/personal-todos/{todo_id}"),
+            ("DELETE", "/api/personal-todos/{todo_id}"),
+            ("GET", "/api/notifications"),
+            ("PATCH", "/api/notifications/read-all"),
+            ("PATCH", "/api/notifications/{notification_id}/read"),
+        }
+
+        if not route.startswith("/api/hr/") and (
+            request.method, route
+        ) not in allowed:
+            raise HTTPException(
+                status_code=403,
+                detail="This feature is not available to the HR role.",
+            )
 
     return user
 

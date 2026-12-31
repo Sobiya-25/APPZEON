@@ -43,6 +43,7 @@ def require_private_access(user: User):
         "admin",
         "project_manager",
         "developer",
+        "hr",
     }:
         raise HTTPException(
             status_code=403,

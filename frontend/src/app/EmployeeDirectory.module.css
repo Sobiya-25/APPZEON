@@ -1,0 +1,311 @@
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.info {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  background: #f6f3fa;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.info span {
+  color: #777181;
+  font-size: 14px;
+}
+
+.info strong {
+  color: #292137;
+  font-weight: 600;
+}
+
+.profileHeader {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.profileHeader button {
+  margin-left: auto;
+}
+
+.avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #eee6f8;
+  color: #7549b6;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.field input,
+.field select,
+.field textarea,
+.search input {
+  width: 100%;
+  color: #292137;
+  border: 1px solid #ddd8e5;
+  border-radius: 9px;
+  background: white;
+  padding: 12px;
+  font: inherit;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.search {
+  flex: 1;
+  min-width: 210px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.success {
+  background: #e5f5ec;
+  color: #287b58;
+  padding: 14px;
+  border-radius: 9px;
+  margin-top: 20px;
+}
+
+
+/* Professional employee directory */
+
+.listToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.viewSwitch {
+  display: flex;
+  gap: 4px;
+  background: #f0edf5;
+  border-radius: 10px;
+  padding: 5px;
+}
+
+.viewSwitch button {
+  border: 0;
+  background: transparent;
+  color: #756d83;
+  padding: 10px 15px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.viewSwitch .selectedView {
+  background: #7549b6;
+  color: white;
+}
+
+.scrollTable {
+  overflow-x: auto;
+}
+
+.employeeTable {
+  min-width: 1120px;
+}
+
+.employeeCode {
+  display: inline-block;
+  color: #7549b6;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  background: #f1ebf9;
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.activeBadge {
+  background: #e5f5ec;
+  color: #287b58;
+}
+
+.inactiveBadge {
+  background: #fce8ec;
+  color: #a83f56;
+}
+
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 18px;
+  margin: 20px 0;
+}
+
+.employeeCard {
+  padding: 22px;
+  background: white;
+  border: 1px solid #e8e3ee;
+  border-radius: 16px;
+  box-shadow: 0 3px 12px rgba(64, 40, 95, 0.04);
+  min-width: 0;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.cardHeader h3 {
+  margin: 0 0 5px;
+  font-size: 17px;
+}
+
+.cardHeader p {
+  margin: 0;
+  color: #777181;
+  font-size: 14px;
+}
+
+.cardHeader .avatar {
+  flex-shrink: 0;
+}
+
+.cardDetails {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.cardDetails .info {
+  padding: 12px;
+}
+
+.cardFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid #eee9f3;
+  padding-top: 16px;
+}
+
+.profileSection {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid #eae5ef;
+}
+
+.profileSection h3 {
+  color: #593990;
+  font-size: 18px;
+  margin-bottom: 16px;
+}
+
+.profileSection .grid {
+  margin-top: 0;
+}
+
+.skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.skillChip {
+  background: #eee7f8;
+  color: #684398;
+  padding: 8px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.empty {
+  padding: 30px;
+  text-align: center;
+  color: #777181;
+}
+
+@media (max-width: 600px) {
+  .listToolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .employeeCard {
+    padding: 16px;
+  }
+}
+
+
+.tableIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tableIdentity div:last-child {
+  min-width: 0;
+}
+
+
+.employeeTable th:last-child,
+.employeeTable td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: white;
+  box-shadow: -5px 0 10px rgba(50, 35, 75, 0.05);
+}
+
+.employeeTable th:last-child {
+  background: #f7f5f9;
+}
+
+.employeeTable .tableIdentity {
+  min-width: 160px;
+}
+
+.scrollTable {
+  scrollbar-width: thin;
+}

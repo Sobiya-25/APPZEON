@@ -1,4 +1,4 @@
-﻿from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -14,7 +14,9 @@ from app.models.entities import (
     User,
 )
 from app.routes.auth import get_current_user
-from app.core.permissions import require_admin_or_manager
+from app.core.permissions import require_roles
+
+require_attendance_viewer = require_roles("admin", "project_manager", "hr")
 from app.schemas.attendance import AttendanceResponse
 
 
@@ -289,7 +291,7 @@ def get_team_attendance(
     work_date: date | None = None,
     limit: int = Query(100, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    current_user: User = Depends(require_admin_or_manager),
+    current_user: User = Depends(require_attendance_viewer),
     db: Session = Depends(get_db),
 ):
     selected_date = work_date or today_ist()

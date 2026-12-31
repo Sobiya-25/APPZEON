@@ -152,7 +152,7 @@ function AttendanceTable({ records, team = false }) {
 
 
 export function AttendancePanel({ user }) {
-  const canViewTeam = ["admin", "project_manager"].includes(user.role);
+  const canViewTeam = ["admin", "project_manager", "hr"].includes(user.role);
 
   const [teamDate, setTeamDate] = useState(todayIST);
   const [busy, setBusy] = useState(false);
@@ -272,7 +272,7 @@ export function AttendancePanel({ user }) {
       {canViewTeam && (
         <div className={styles.card}>
           <div className={styles.heading}>
-            <h2>{user.role === "admin" ? "Employee Attendance" : "My Team Attendance"}</h2>
+            <h2>{user.role !== "project_manager" ? "Employee Attendance" : "My Team Attendance"}</h2>
 
             <label className={styles.field}>
               Attendance date

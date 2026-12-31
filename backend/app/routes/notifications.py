@@ -80,7 +80,7 @@ def eligible_recipients(
     # Admin can notify active managers and developers.
 
     query = query.where(
-        User.role.in_(["project_manager", "developer"])
+        User.role.in_(["project_manager", "developer", "hr"] if project_id is None else ["project_manager", "developer"])
     )
 
     if project_id is not None:

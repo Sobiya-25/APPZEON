@@ -1,4 +1,27 @@
 "use client";
+
+import { apiRequest as interviewAccessRequest } from "@/lib/api";
+import { CalendarDays as TemporaryInterviewIcon } from "lucide-react";
+
+import AdminDailyPlanner from "./AdminDailyPlanner";
+import { RecruitmentWorkspace, HRWorkspace, FinanceWorkspace } from "./BusinessOperations";
+import { UsersRound as RecruitmentIcon, Receipt as FinanceIcon } from "lucide-react";
+import { CalendarDays as DailyPlannerIcon } from "lucide-react";
+import EmployeeAvailability from "./EmployeeAvailability";
+import { CalendarCheck as AvailabilityCalendarIcon } from "lucide-react";
+
+import MeetingScheduler from "./MeetingScheduler";
+import { CalendarDays as MeetingCalendarIcon } from "lucide-react";
+import ClientManagement from "./ClientManagement";
+
+import {
+  MyEmployeePhoto,
+  CurrentEmployeeAvatar,
+} from "./EmployeeAvatar";
+
+import EmployeeDirectory from "./EmployeeDirectory";
+
+import EmployeePerformance from "./EmployeePerformance";
 import PersonalTodos from "./PersonalTodos";
 import { ClipboardList as PersonalTodoNavIcon } from "lucide-react";
 
@@ -91,12 +114,29 @@ const PAGE_SIZE = 10;
 const TASK_BATCH_SIZE = 100;
 
 const NAV_ITEMS = [
+  {
+    id: "my-interviews",
+    label: "My Interviews",
+    icon: TemporaryInterviewIcon,
+    roles: ["project_manager"],
+  },
   { id: "dashboard", label: "Overview", icon: LayoutDashboard },
+  { id: "employee-performance", label: "Employee Performance", icon: Users, roles: ["admin"] },
+  { id: "employee-directory", label: "Employee Directory", icon: Users, roles: ["admin"] },
+  { id: "users", label: "Team members", icon: Users, roles: ["admin"] },
+  { id: "clients", label: "Client Management", icon: Users, roles: ["admin"] },
   { id: "projects", label: "Projects", icon: FolderKanban },
+  { id: "meetings", label: "Meeting Scheduler", icon: MeetingCalendarIcon, roles: ["admin", "project_manager", "developer"] },
+  { id: "employee-availability", label: "Employee Availability", icon: AvailabilityCalendarIcon, roles: ["admin", "project_manager", "developer"] },
+  { id: "daily-planner", label: "Daily Planner", icon: DailyPlannerIcon, roles: ["admin"] },
+  { id: "hr-management", label: "HR Management", icon: RecruitmentIcon, roles: ["admin"] },
+  { id: "recruitment", label: "Recruitment Requests", icon: RecruitmentIcon, roles: ["project_manager"] },
+  { id: "assigned-interviews", label: "Assigned Interviews", icon: RecruitmentIcon, roles: ["developer"] },
+  { id: "finance", label: "Invoices & Revenue", icon: FinanceIcon, roles: ["admin"] },
   { id: "tasks", label: "Tasks", icon: CheckSquare },
   { id: "attendance", label: "Attendance", icon: AttendanceIcon },
   { id: "leave", label: "Leave Management", icon: LeaveIcon },
-  { id: "users", label: "Team members", icon: Users, roles: ["admin"] },
+
   { id: "daily-reports", label: "Daily Reports", icon: DailyReportsNavIcon },
   { id: "time-tracking", label: "Time Tracking", icon: TimeTrackingNavIcon },
   { id: "personal-todos", label: "My To-Do List", icon: PersonalTodoNavIcon },
@@ -547,7 +587,7 @@ function DashboardView({ data, user, projects, tasks, onOpenTask }) {
           const value = Number(item.value || 0);
 
           return (
-            <div className="bar-row" key={item.label}>
+            <div className="bar-row" key={item.id === "employee-availability" && user?.role === "developer" ? "My Availability" : item.label}>
               <span>{statusLabel(item.label)}</span>
 
               <div className="bar-track">
@@ -1397,18 +1437,101 @@ export default function Home() {
     role: "developer",
   });
 
+  const [interviewAccess, setInterviewAccess] = useState(null);
+
+  const hasAssignedInterview =
+    interviewAccess?.userId === user?.id &&
+    interviewAccess?.allowed === true;
+
+  useEffect(() => {
+    if (!user || !["project_manager", "developer"].includes(user.role)) {
+      setInterviewAccess(null);
+      return;
+    }
+
+    let active = true;
+    let requestId = 0;
+
+    async function loadInterviewAccess() {
+      const id = ++requestId;
+
+      try {
+        const result = await interviewAccessRequest(
+          "/api/hr/my-interview-access",
+          { cache: "no-store" }
+        );
+
+        if (active && id === requestId) {
+          setInterviewAccess({
+            userId: user.id,
+            allowed: result.can_access === true,
+          });
+        }
+      } catch {
+        if (active && id === requestId) {
+          setInterviewAccess({
+            userId: user.id,
+            allowed: false,
+          });
+        }
+      }
+    }
+
+    loadInterviewAccess();
+
+    const timer = window.setInterval(loadInterviewAccess, 10000);
+
+    window.addEventListener("focus", loadInterviewAccess);
+    window.addEventListener(
+      "taskora-interviews-changed",
+      loadInterviewAccess
+    );
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+
+      window.removeEventListener("focus", loadInterviewAccess);
+      window.removeEventListener(
+        "taskora-interviews-changed",
+        loadInterviewAccess
+      );
+    };
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    if (
+      ["my-interviews", "assigned-interviews"].includes(activePage) &&
+      interviewAccess?.userId === user?.id &&
+      !hasAssignedInterview
+    ) {
+      setActivePage("dashboard");
+    }
+  }, [activePage, interviewAccess, hasAssignedInterview, user?.id]);
+
   const visibleNav = useMemo(
     () =>
-      NAV_ITEMS.filter(
-        (item) => !item.roles || item.roles.includes(user?.role)
-      ),
-    [user]
+      NAV_ITEMS.filter((item) => {
+        const roleAllowed =
+          !item.roles || item.roles.includes(user?.role);
+
+        if (!roleAllowed) return false;
+
+        if (
+          ["my-interviews", "assigned-interviews"].includes(item.id)
+        ) {
+          return hasAssignedInterview;
+        }
+
+        return true;
+      }),
+    [user, hasAssignedInterview]
   );
 
   /* Load all workspace information */
 
   const loadWorkspace = useCallback(async () => {
-    if (!user) return;
+    if (!user || user.role === "hr") return;
 
     setLoading(true);
     setError("");
@@ -2053,6 +2176,10 @@ export default function Home() {
     );
   }
 
+  if (user?.role === "hr") {
+    return <HRWorkspace key={user.id} user={user} onLogout={logout} />;
+  }
+
   if (!user) {
     return (
       <AuthScreen
@@ -2124,7 +2251,7 @@ export default function Home() {
                 }}
               >
                 <Icon size={19} />
-                <span>{item.label}</span>
+                <span>{item.id === "employee-availability" && user?.role === "developer" ? "My Availability" : item.label}</span>
 
                 {activePage === item.id && (
                   <span className="nav-indicator" />
@@ -2191,9 +2318,11 @@ export default function Home() {
 />
 
             <div className="topbar-user">
-              <div className="avatar">
-                {(user.full_name || "U").slice(0, 1).toUpperCase()}
-              </div>
+              <CurrentEmployeeAvatar
+                key={user.id}
+                user={user}
+                size={36}
+              />
 
               <div>
                 <strong>{user.full_name}</strong>
@@ -2232,6 +2361,31 @@ export default function Home() {
             </div>
           )}
 
+          {activePage === "employee-directory" && user.role === "admin" && (
+            <EmployeeDirectory key={user.id} user={user} />
+          )}
+
+          {activePage === "clients" && user.role === "admin" && (
+            <ClientManagement
+              key={user.id}
+              user={user}
+              projects={projects}
+            />
+          )}
+
+          {activePage === "employee-performance" && user.role === "admin" && (
+            <EmployeePerformance key={user.id} user={user} />
+          )}
+
+          {activePage === "my-interviews" &&
+            user.role === "project_manager" &&
+            hasAssignedInterview && (
+            <RecruitmentWorkspace
+              user={user}
+              activeTab="interviews"
+            />
+          )}
+
           {activePage === "dashboard" && (
             <DashboardView
               data={dashboard}
@@ -2242,7 +2396,33 @@ export default function Home() {
             />
           )}
 
-          {activePage === "projects" && (
+          {((activePage === "hr-management" && user.role === "admin") ||
+            (activePage === "recruitment" && user.role === "project_manager") ||
+            (activePage === "assigned-interviews" &&
+              user.role === "developer" &&
+              hasAssignedInterview)) && (
+            <RecruitmentWorkspace key={user.id} user={user} />
+          )}
+
+          {activePage === "finance" && user.role === "admin" && (
+            <FinanceWorkspace key={user.id} />
+          )}
+
+          {activePage === "daily-planner" && user?.role === "admin" && (
+            <AdminDailyPlanner key={user.id} />
+          )}
+
+          {activePage === "employee-availability" &&
+              ["admin", "project_manager", "developer"].includes(user?.role) && (
+                <EmployeeAvailability key={user.id} user={user} />
+              )}
+
+              {activePage === "meetings" &&
+              ["admin", "project_manager", "developer"].includes(user?.role) && (
+                <MeetingScheduler key={user.id} user={user} />
+              )}
+
+              {activePage === "projects" && (
             <ProjectsView
               projects={projects}
               user={user}
@@ -2517,38 +2697,7 @@ export default function Home() {
               </div>
 
               <section className="panel profile-card">
-                <div className="profile-avatar">
-                  {(user.full_name || "U").slice(0, 1).toUpperCase()}
-                </div>
-
-                <h3>{user.full_name}</h3>
-                <p className="muted">{user.email}</p>
-
-                <span className="role-chip">
-                  {statusLabel(user.role)}
-                </span>
-
-                <div className="profile-details">
-                  <div>
-                    <span>Full name</span>
-                    <strong>{user.full_name}</strong>
-                  </div>
-
-                  <div>
-                    <span>Email address</span>
-                    <strong>{user.email}</strong>
-                  </div>
-
-                  <div>
-                    <span>Workspace role</span>
-                    <strong>{statusLabel(user.role)}</strong>
-                  </div>
-
-                  <div>
-                    <span>Account status</span>
-                    <strong>Authenticated</strong>
-                  </div>
-                </div>
+                <MyEmployeePhoto key={user.id} user={user} />
 
                 <Button variant="secondary" onClick={logout}>
                   <LogOut size={17} />
@@ -2953,6 +3102,7 @@ export default function Home() {
               >
                 <option value="developer">Developer</option>
                 <option value="project_manager">Project Manager</option>
+                <option value="hr">HR</option>
                 <option value="admin">Admin</option>
               </select>
             </label>

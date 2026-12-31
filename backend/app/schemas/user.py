@@ -8,12 +8,12 @@ class UserCreateRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    role: Literal["admin", "project_manager", "developer"]
+    role: Literal["admin", "project_manager", "developer", "hr"]
 
 
 class UserUpdateRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=100)
-    role: Literal["admin", "project_manager", "developer"] | None = None
+    role: Literal["admin", "project_manager", "developer", "hr"] | None = None
     is_active: bool | None = None
 
 
