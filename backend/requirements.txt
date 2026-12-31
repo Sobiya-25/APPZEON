@@ -12,3 +12,4 @@ alembic>=1.14
 python-dotenv
 pytest
 httpx
+Pillow==13.0.0

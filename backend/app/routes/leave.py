@@ -101,6 +101,7 @@ def apply_leave(
     if current_user.role not in (
         "developer",
         "project_manager",
+        "hr",
     ):
         raise HTTPException(
             status_code=403,
@@ -489,7 +490,7 @@ def create_leave_application_draft(
     db: Session = Depends(get_db),
 ):
     if (
-        current_user.role not in {"developer", "project_manager"}
+        current_user.role not in {"developer", "project_manager", "hr"}
         or not current_user.is_active
     ):
         raise HTTPException(

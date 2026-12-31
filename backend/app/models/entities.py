@@ -39,6 +39,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(30), index=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    can_conduct_interviews: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sql_text("false"), nullable=False)
     token_version: Mapped[int] = mapped_column(
     Integer,
     default=0,
@@ -859,5 +860,667 @@ class PersonalTodo(Base):
         DateTime(timezone=True),
         default=utc_now,
         onupdate=utc_now,
+        nullable=False,
+    )
+
+
+
+class EmployeeProfile(Base):
+    __tablename__ = "employee_profiles"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            name="uq_employee_profiles_user_id",
+        ),
+        CheckConstraint(
+            "experience_months IS NULL OR experience_months >= 0",
+            name="ck_employee_experience",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    department: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+
+    designation: Mapped[str | None] = mapped_column(
+        String(150), nullable=True
+    )
+
+    phone: Mapped[str | None] = mapped_column(
+        String(30), nullable=True
+    )
+
+    emergency_contact_name: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+
+    emergency_contact_relationship: Mapped[str | None] = mapped_column(
+        String(50), nullable=True
+    )
+
+    emergency_contact_phone: Mapped[str | None] = mapped_column(
+        String(30), nullable=True
+    )
+
+    joining_date: Mapped[date | None] = mapped_column(
+        Date, nullable=True
+    )
+
+    employment_type: Mapped[str | None] = mapped_column(
+        String(30), nullable=True
+    )
+
+    employment_status: Mapped[str | None] = mapped_column(
+        String(30), nullable=True
+    )
+
+    work_mode: Mapped[str | None] = mapped_column(
+        String(30), nullable=True
+    )
+
+    work_location: Mapped[str | None] = mapped_column(
+        String(150), nullable=True
+    )
+
+    qualification: Mapped[str | None] = mapped_column(
+        String(200), nullable=True
+    )
+
+    experience_months: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+
+    skills: Mapped[list] = mapped_column(
+        JSON,
+        default=list,
+        server_default=sql_text("'[]'"),
+        nullable=False,
+    )
+
+    reporting_manager_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+
+
+class EmployeeProfilePhoto(Base):
+    __tablename__ = "employee_profile_photos"
+
+    __table_args__ = (
+        CheckConstraint(
+            "octet_length(content) BETWEEN 1 AND 2097152",
+            name="ck_employee_photo_size",
+        ),
+    )
+
+    profile_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("employee_profiles.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    content: Mapped[bytes] = mapped_column(
+        LargeBinary,
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+
+class Client(Base):
+    __tablename__ = "clients"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('new', 'in_discussion', 'proposal', "
+            "'negotiating', 'confirmed', 'inactive')",
+            name="ck_client_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(150), nullable=False
+    )
+
+    company: Mapped[str | None] = mapped_column(
+        String(200), nullable=True
+    )
+
+    email: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+
+    phone: Mapped[str | None] = mapped_column(
+        String(30), nullable=True
+    )
+
+    industry: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+
+    requirements: Mapped[str | None] = mapped_column(
+        String(5000), nullable=True
+    )
+
+    notes: Mapped[str | None] = mapped_column(
+        String(5000), nullable=True
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(30),
+        default="new",
+        server_default="new",
+        index=True,
+        nullable=False,
+    )
+
+    follow_up_date: Mapped[date | None] = mapped_column(
+        Date,
+        index=True,
+        nullable=True,
+    )
+
+    assigned_manager_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+class ClientProjectLink(Base):
+    __tablename__ = "client_project_links"
+
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    client_id: Mapped[int] = mapped_column(
+        ForeignKey("clients.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+
+
+from decimal import Decimal
+from sqlalchemy import Numeric
+
+class ClientRequirement(Base):
+    __tablename__ = "client_requirements"
+
+    __table_args__ = (
+        CheckConstraint(
+            "estimated_budget IS NULL OR estimated_budget >= 0",
+            name="ck_client_requirement_budget",
+        ),
+        CheckConstraint(
+            "requirement_status IN "
+            "('pending','in_discussion','finalized','cancelled')",
+            name="ck_client_requirement_status",
+        ),
+        CheckConstraint(
+            "proposal_status IN "
+            "('not_sent','sent','negotiating','approved','rejected')",
+            name="ck_client_requirement_proposal",
+        ),
+        CheckConstraint(
+            "project_id IS NULL OR "
+            "(requirement_status = 'finalized' "
+            "AND proposal_status = 'approved')",
+            name="ck_client_requirement_project",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        autoincrement=True,
+    )
+
+    client_id: Mapped[int] = mapped_column(
+        ForeignKey("clients.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+
+    title: Mapped[str] = mapped_column(
+        String(180), nullable=False
+    )
+
+    service_type: Mapped[str] = mapped_column(
+        String(30), nullable=False
+    )
+
+    platform: Mapped[str | None] = mapped_column(
+        String(30), nullable=True
+    )
+
+    requirements: Mapped[str | None] = mapped_column(
+        String(5000), nullable=True
+    )
+
+    proposal_notes: Mapped[str | None] = mapped_column(
+        String(5000), nullable=True
+    )
+
+    estimated_budget: Mapped[Decimal | None] = mapped_column(
+        Numeric(14, 2), nullable=True
+    )
+
+    budget_currency: Mapped[str] = mapped_column(
+        String(3),
+        default="INR",
+        server_default="INR",
+        nullable=False,
+    )
+
+    delivery_date: Mapped[date | None] = mapped_column(
+        Date, nullable=True
+    )
+
+    requirement_status: Mapped[str] = mapped_column(
+        String(30),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+
+    proposal_status: Mapped[str] = mapped_column(
+        String(30),
+        default="not_sent",
+        server_default="not_sent",
+        nullable=False,
+    )
+
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey(
+            "client_project_links.project_id",
+            ondelete="SET NULL",
+        ),
+        index=True,
+        nullable=True,
+    )
+
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+
+
+# ROLE-BASED MEETING SCHEDULER
+
+class BusinessMeeting(Base):
+    __tablename__ = "business_meetings"
+
+    __table_args__ = (
+        CheckConstraint(
+            "meeting_type IN "
+            "('client_meeting','project_meeting',"
+            "'internal','company_wide')",
+            name="ck_business_meeting_type",
+        ),
+        CheckConstraint(
+            "status IN ('scheduled','completed','cancelled')",
+            name="ck_business_meeting_status",
+        ),
+        CheckConstraint(
+            "ends_at > starts_at",
+            name="ck_business_meeting_time",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=new_id,
+    )
+
+    title: Mapped[str] = mapped_column(
+        String(150),
+        nullable=False,
+    )
+
+    meeting_type: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        index=True,
+    )
+
+    organizer_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+
+    client_id: Mapped[int | None] = mapped_column(
+        ForeignKey("clients.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    starts_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+    )
+
+    ends_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    agenda: Mapped[str | None] = mapped_column(
+        String(5000),
+        nullable=True,
+    )
+
+    location: Mapped[str | None] = mapped_column(
+        String(250),
+        nullable=True,
+    )
+
+    meeting_url: Mapped[str | None] = mapped_column(
+        String(2048),
+        nullable=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="scheduled",
+        server_default="scheduled",
+        nullable=False,
+        index=True,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+
+class MeetingParticipant(Base):
+    __tablename__ = "meeting_participants"
+
+    __table_args__ = (
+        CheckConstraint(
+            "rsvp_status IN ('pending','accepted','declined')",
+            name="ck_meeting_participant_rsvp",
+        ),
+    )
+
+    meeting_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "business_meetings.id",
+            ondelete="CASCADE",
+        ),
+        primary_key=True,
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+
+    rsvp_status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+    )
+
+    response_note: Mapped[str | None] = mapped_column(
+        String(1000),
+        nullable=True,
+    )
+
+    responded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    invited_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+
+# Admin Daily Planner
+
+from datetime import time as PlannerTime
+from sqlalchemy import Time as PlannerTimeType
+
+
+class AdminPlanItem(Base):
+    __tablename__ = "admin_plan_items"
+
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('business', 'interview', "
+            "'onboarding', 'follow_up', 'review', 'other')",
+            name="ck_admin_plan_category",
+        ),
+        CheckConstraint(
+            "priority IN ('low', 'medium', 'high')",
+            name="ck_admin_plan_priority",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'completed', 'cancelled')",
+            name="ck_admin_plan_status",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=new_id,
+    )
+
+    title: Mapped[str] = mapped_column(
+        String(150),
+        nullable=False,
+    )
+
+    description: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    category: Mapped[str] = mapped_column(
+        String(30),
+        default="business",
+        server_default="business",
+        nullable=False,
+        index=True,
+    )
+
+    plan_date: Mapped[date] = mapped_column(
+        Date,
+        index=True,
+        nullable=False,
+    )
+
+    scheduled_time: Mapped[PlannerTime | None] = mapped_column(
+        PlannerTimeType(timezone=False),
+        nullable=True,
+    )
+
+    priority: Mapped[str] = mapped_column(
+        String(10),
+        default="medium",
+        server_default="medium",
+        nullable=False,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        server_default="pending",
+        nullable=False,
+        index=True,
+    )
+
+    created_by: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+
+    updated_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    version: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default="1",
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        server_default=sql_text("now()"),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=sql_text("now()"),
         nullable=False,
     )

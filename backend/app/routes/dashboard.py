@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.entities import Project, ProjectMember, Task, User
 from app.routes.auth import get_current_user
+from app.routes.employee_performance import router as employee_performance_router
 
 router = APIRouter(
     prefix="/api/dashboard",
@@ -251,3 +252,5 @@ def dashboard_summary(
             ],
         },
     }
+
+router.include_router(employee_performance_router)

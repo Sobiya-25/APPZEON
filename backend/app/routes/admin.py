@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.permissions import require_admin
 from app.core.security import hash_password
 from app.database import get_db
+from app.models.entities import EmployeeProfile
 from app.models.entities import ActivityLog, User
 from app.schemas.user import (
     UserCreateRequest,
@@ -19,7 +20,7 @@ router = APIRouter(
     tags=["Admin User Management"],
 )
 
-VALID_ROLES = {"admin", "project_manager", "developer"}
+VALID_ROLES = {"admin", "project_manager", "developer", "hr"}
 
 
 @router.get("/users", response_model=list[UserListResponse])
@@ -107,6 +108,9 @@ def create_user(
     try:
         db.add(new_user)
         db.flush()
+
+        # Automatically create the employee profile.
+        db.add(EmployeeProfile(user_id=new_user.id))
 
         db.add(
             ActivityLog(
@@ -222,6 +226,8 @@ def update_user(
         changes.append("name updated")
 
     if data.role is not None:
+        if data.role != target_user.role:
+            target_user.can_conduct_interviews = False
         target_user.role = data.role
         changes.append(f"role set to {data.role}")
 

@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -70,3 +70,21 @@ logs/
 !frontend/.env.example
 
 *.backup
+
+# Taskora deployment exclusions
+.env
+.env.*
+.venv/
+node_modules/
+.next/
+__pycache__/
+.taskora-backups/
+taskora_hr_backup_*/
+*.bak
+*.backup-*
+*.before-status-fix
+*.developer-backup
+/Taskora_Source.zip
+*.dump
+*.pem
+*.key

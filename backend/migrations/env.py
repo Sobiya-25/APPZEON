@@ -37,6 +37,8 @@ from app.models import (
 )
 
 # Register model metadata
+import app.models.business_operations
+
 target_metadata = Base.metadata
 
 # Read database URL from environment

@@ -1,10 +1,14 @@
 
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 # Authentication and user management
 from app.routes.auth import router as auth_router
 from app.routes.admin import router as admin_router
+from app.routes.admin_planner import router as admin_planner_router
+from app.routes.business_operations import hr, finance
 
 # Project and task management
 from app.routes.projects import router as projects_router
@@ -14,6 +18,10 @@ from app.routes.attachments import router as attachments_router
 # Collaboration and analytics
 from app.routes.comments import router as comments_router
 from app.routes.dashboard import router as dashboard_router
+from app.routes.availability import router as availability_router
+from app.routes.employee_profiles import router as employee_profiles_router
+from app.routes.clients import router as clients_router
+from app.routes.meetings import router as meetings_router
 from app.routes.activity import router as activity_router
 from app.routes.attendance import router as attendance_router
 from app.routes.leave import router as leave_router
@@ -39,8 +47,12 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
+        origin.strip().rstrip("/")
+        for origin in os.getenv(
+            "TASKORA_CORS_ORIGINS",
+            "http://localhost:3000,http://127.0.0.1:3000",
+        ).split(",")
+        if origin.strip()
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -51,11 +63,18 @@ app.add_middleware(
 # Register API routers
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(admin_planner_router)
+app.include_router(hr)
+app.include_router(finance)
 app.include_router(projects_router)
 app.include_router(tasks_router)
 app.include_router(attachments_router)
 app.include_router(comments_router)
 app.include_router(dashboard_router)
+app.include_router(availability_router)
+app.include_router(employee_profiles_router)
+app.include_router(clients_router)
+app.include_router(meetings_router)
 app.include_router(activity_router)
 app.include_router(attendance_router)
 app.include_router(leave_router)

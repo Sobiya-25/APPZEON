@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 
 :root {
   --ink: #211b36;
@@ -456,4 +456,41 @@ td small { display: block; max-width: 270px; margin-top: 5px; overflow: hidden; 
   .pagination-page {
     font-size: 12px;
   }
+}
+
+/* Taskora independent sidebar scrolling */
+
+.workspace > aside.sidebar {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #d4c4e8 transparent;
+  box-sizing: border-box;
+}
+
+.workspace > aside.sidebar .sidebar-nav {
+  flex: 0 0 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+.workspace > aside.sidebar .sidebar-brand,
+.workspace > aside.sidebar .workspace-label,
+.workspace > aside.sidebar .sidebar-bottom,
+.workspace > aside.sidebar .nav-item {
+  flex-shrink: 0;
+}
+
+.workspace > aside.sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.workspace > aside.sidebar::-webkit-scrollbar-thumb {
+  background: #d4c4e8;
+  border-radius: 10px;
 }

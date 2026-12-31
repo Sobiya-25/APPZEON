@@ -541,3 +541,341 @@ export function deletePersonalTodo(id, version) {
     { method: "DELETE" }
   );
 }
+
+
+// Employee Performance Analytics
+export function getEmployeePerformance(params = {}, options = {}) {
+  const query = new URLSearchParams(params).toString();
+
+  return apiRequest(
+    `/api/dashboard/employee-performance${query ? `?${query}` : ""}`,
+    { ...options, cache: "no-store" }
+  );
+}
+
+export function getEmployeePerformanceDetails(
+  employeeId,
+  params = {},
+  options = {}
+) {
+  const query = new URLSearchParams(params).toString();
+
+  return apiRequest(
+    `/api/dashboard/employee-performance/${encodeURIComponent(employeeId)}/details${query ? `?${query}` : ""}`,
+    { ...options, cache: "no-store" }
+  );
+}
+
+
+export function getEmployeeProfiles(params = {}, options = {}) {
+  const query = new URLSearchParams(params).toString();
+
+  return apiRequest(
+    `/api/employee-profiles/${query ? `?${query}` : ""}`,
+    { ...options, cache: "no-store" }
+  );
+}
+
+export function getEmployeeProfile(userId, options = {}) {
+  return apiRequest(
+    `/api/employee-profiles/${encodeURIComponent(userId)}`,
+    { ...options, cache: "no-store" }
+  );
+}
+
+export function getMyEmployeeProfile(options = {}) {
+  return apiRequest("/api/employee-profiles/me", {
+    ...options,
+    cache: "no-store",
+  });
+}
+
+export function initializeEmployeeProfile(userId) {
+  return apiRequest(
+    `/api/employee-profiles/${encodeURIComponent(userId)}/initialize`,
+    { method: "POST" }
+  );
+}
+
+export function updateEmployeeProfile(userId, data) {
+  return apiRequest(
+    `/api/employee-profiles/${encodeURIComponent(userId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }
+  );
+}
+
+
+
+
+// Employee profile photos
+
+export async function getEmployeePhoto(userId, options = {}) {
+  const token = getToken();
+
+  if (!token) {
+    throw new Error("Please sign in again.");
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/employee-profiles/${encodeURIComponent(userId)}/photo`,
+    {
+      method: "GET",
+      signal: options.signal,
+      cache: "no-store",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "image/jpeg",
+      },
+    }
+  );
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+
+    throw new Error(
+      data.detail || "Unable to load employee photo."
+    );
+  }
+
+  return response.blob();
+}
+
+export function uploadEmployeePhoto(userId, file) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return apiRequest(
+    `/api/employee-profiles/${encodeURIComponent(userId)}/photo`,
+    {
+      method: "PUT",
+      body: formData,
+    }
+  );
+}
+
+export function deleteEmployeePhoto(userId) {
+  return apiRequest(
+    `/api/employee-profiles/${encodeURIComponent(userId)}/photo`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+
+// Client Management
+
+export function getClients(params = {}, options = {}) {
+  const query = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== null && value !== undefined && value !== "") {
+      query.set(key, String(value));
+    }
+  });
+
+  return apiRequest(`/api/clients/?${query}`, {
+    ...options,
+    cache: "no-store",
+  });
+}
+
+export function getClient(clientId, options = {}) {
+  return apiRequest(`/api/clients/${encodeURIComponent(clientId)}`, {
+    ...options,
+    cache: "no-store",
+  });
+}
+
+export function createClient(data) {
+  return apiRequest("/api/clients/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function updateClient(clientId, data) {
+  return apiRequest(`/api/clients/${encodeURIComponent(clientId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function getClientProjects(clientId, options = {}) {
+  return apiRequest(
+    `/api/clients/${encodeURIComponent(clientId)}/projects`,
+    { ...options, cache: "no-store" }
+  );
+}
+
+export function linkClientProject(clientId, projectId) {
+  return apiRequest(
+    `/api/clients/${encodeURIComponent(clientId)}/projects/${encodeURIComponent(projectId)}`,
+    { method: "PUT" }
+  );
+}
+
+export function unlinkClientProject(clientId, projectId) {
+  return apiRequest(
+    `/api/clients/${encodeURIComponent(clientId)}/projects/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" }
+  );
+}
+
+
+
+// Client Project Requirements
+
+export function getClientRequirements(
+  clientId,
+  { skip = 0, limit = 20, signal } = {}
+) {
+  return apiRequest(
+    `/api/clients/${clientId}/requirements?skip=${skip}&limit=${limit}`,
+    { signal }
+  );
+}
+
+export function createClientRequirement(clientId, data) {
+  return apiRequest(
+    `/api/clients/${clientId}/requirements`,
+    {
+      method: "POST",
+      body: JSON.stringify(data),
+    }
+  );
+}
+
+export function updateClientRequirement(
+  clientId,
+  requirementId,
+  data
+) {
+  return apiRequest(
+    `/api/clients/${clientId}/requirements/${requirementId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }
+  );
+}
+
+
+// Role-based meeting scheduler
+
+function meetingQuery(params = {}) {
+  const query = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") {
+      query.set(key, String(value));
+    }
+  });
+
+  const result = query.toString();
+  return result ? `?${result}` : "";
+}
+
+export function getMeetings(params = {}) {
+  return apiRequest(`/api/meetings/${meetingQuery(params)}`);
+}
+
+export function getMeeting(meetingId) {
+  return apiRequest(`/api/meetings/${meetingId}`);
+}
+
+export function getMeetingOptions(params = {}) {
+  return apiRequest(`/api/meetings/options${meetingQuery(params)}`);
+}
+
+export function createMeeting(payload) {
+  return apiRequest("/api/meetings/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateMeeting(meetingId, payload) {
+  return apiRequest(`/api/meetings/${meetingId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function changeMeetingStatus(meetingId, payload) {
+  return apiRequest(`/api/meetings/${meetingId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function respondToMeeting(meetingId, payload) {
+  return apiRequest(`/api/meetings/${meetingId}/rsvp`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+
+// Employee availability calendar
+
+export function getAvailabilityCalendar(params = {}) {
+  const query = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== null && value !== undefined && value !== "") {
+      query.set(key, String(value));
+    }
+  });
+
+  const suffix = query.toString();
+
+  return apiRequest(
+    `/api/availability/calendar${suffix ? `?${suffix}` : ""}`
+  );
+}
+
+
+// Admin Daily Planner API
+
+export function taskoraPlannerCalendar(
+  startDate,
+  endDate,
+  skip = 0,
+  limit = 50
+) {
+  const query = new URLSearchParams({
+    start_date: startDate,
+    end_date: endDate,
+    skip: String(skip),
+    limit: String(limit),
+  });
+
+  return apiRequest(
+    `/api/admin/planner/calendar?${query.toString()}`
+  );
+}
+
+export function taskoraPlannerCreate(payload) {
+  return apiRequest("/api/admin/planner/items", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function taskoraPlannerUpdate(id, payload) {
+  return apiRequest(`/api/admin/planner/items/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function taskoraPlannerStatus(id, payload) {
+  return apiRequest(`/api/admin/planner/items/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
