@@ -92,6 +92,7 @@ import {
   createUser,
   deleteProject,
   deleteTask,
+  deleteUser,
   getActivity,
   getComments,
   getCurrentUser,
@@ -102,7 +103,6 @@ import {
   getToken,
   getUsers,
   loginUser,
-  registerUser,
   saveToken,
   submitTaskForReview,
   updateProject,
@@ -263,65 +263,27 @@ function EmptyState({
 /* ---------------- AUTHENTICATION ---------------- */
 
 function AuthScreen({ onAuthenticated }) {
-  const [mode, setMode] = useState("login");
+  const [useWorkspaceCode, setUseWorkspaceCode] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  const [form, setForm] = useState({
-    full_name: "",
-    email: "",
-    password: "",
-  });
-
-  function changeMode(next) {
-    setMode(next);
-    setError("");
-    setNotice("");
-  }
+  const [form, setForm] = useState({ email: "", password: "", company_slug: "" });
 
   async function handleSubmit(event) {
     event.preventDefault();
     setLoading(true);
     setError("");
-    setNotice("");
-
     try {
-      if (mode === "register") {
-        await registerUser({
-          full_name: form.full_name.trim(),
-          email: form.email.trim(),
-          password: form.password,
-        });
-
-        setMode("login");
-        setForm((previous) => ({
-          ...previous,
-          password: "",
-        }));
-        setNotice("Account created. Please sign in.");
-      } else {
-        const result = await loginUser({
-          email: form.email.trim(),
-          password: form.password,
-        });
-
-        const token =
-          result.access_token ||
-          result.token ||
-          result.accessToken;
-
-        if (!token) {
-          throw new Error("Login response did not contain an access token.");
-        }
-
-        saveToken(token);
-
-        const currentUser = result.user || await getCurrentUser();
-
-        onAuthenticated(currentUser.user || currentUser);
-      }
+      const result = await loginUser({
+        email: form.email.trim(),
+        password: form.password,
+        ...(useWorkspaceCode ? { company_slug: form.company_slug.trim().toLowerCase() } : {}),
+      });
+      const token = result.access_token || result.token || result.accessToken;
+      if (!token) throw new Error("Login response did not contain an access token.");
+      saveToken(token);
+      const currentUser = result.user || await getCurrentUser();
+      onAuthenticated(currentUser.user || currentUser);
     } catch (err) {
       setError(err.message || "Authentication failed.");
     } finally {
@@ -389,48 +351,17 @@ function AuthScreen({ onAuthenticated }) {
               YOUR WORKSPACE AWAITS
             </div>
 
-            <h2>
-              {mode === "login" ? "Welcome back" : "Create your account"}
-            </h2>
-
-            <p className="muted">
-              {mode === "login"
-                ? "Sign in to continue to your workspace."
-                : "Create your developer account to get started."}
-            </p>
-
-            <div className="auth-tabs">
-              <button
-                type="button"
-                className={mode === "login" ? "active" : ""}
-                onClick={() => changeMode("login")}
-              >
-                Sign in
-              </button>
-
-              <button
-                type="button"
-                className={mode === "register" ? "active" : ""}
-                onClick={() => changeMode("register")}
-              >
-                Register
-              </button>
-            </div>
+            <h2>Welcome back</h2>
+            <p className="muted">Sign in to continue to your workspace.</p>
 
             <form onSubmit={handleSubmit}>
-              {mode === "register" && (
+              {useWorkspaceCode && (
                 <label className="field">
-                  <span>Full name</span>
-                  <input
-                    value={form.full_name}
-                    onChange={(e) =>
-                      setForm({ ...form, full_name: e.target.value })
-                    }
-                    placeholder="Enter your full name"
-                    minLength={2}
-                    maxLength={100}
-                    required
-                  />
+                  <span>Workspace code</span>
+                  <input value={form.company_slug}
+                    onChange={(e) => setForm({ ...form, company_slug: e.target.value.toLowerCase() })}
+                    placeholder="example-company" minLength={3} maxLength={63}
+                    pattern="[a-z0-9]+(-[a-z0-9]+)*" autoCapitalize="none" required />
                 </label>
               )}
 
@@ -438,6 +369,7 @@ function AuthScreen({ onAuthenticated }) {
                 <span>Email address</span>
                 <input
                   type="email"
+                  autoComplete="username"
                   value={form.email}
                   onChange={(e) =>
                     setForm({ ...form, email: e.target.value })
@@ -453,6 +385,7 @@ function AuthScreen({ onAuthenticated }) {
                 <div className="password-input">
                   <input
                     type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
                     value={form.password}
                     onChange={(e) =>
                       setForm({ ...form, password: e.target.value })
@@ -483,27 +416,22 @@ function AuthScreen({ onAuthenticated }) {
                 </div>
               )}
 
-              {notice && (
-                <div className="alert alert-success">
-                  <CheckCircle2 size={17} />
-                  {notice}
-                </div>
-              )}
-
               <Button
                 type="submit"
                 disabled={loading}
                 className="full-width auth-submit"
               >
                 {loading && <Loader2 className="spin" size={18} />}
-                {loading
-                  ? "Please wait..."
-                  : mode === "login"
-                    ? "Sign in to workspace"
-                    : "Create account"}
+                {loading ? "Please wait..." : "Sign in to workspace"}
                 {!loading && <ArrowRight size={18} />}
               </Button>
             </form>
+
+            <button type="button" className="auth-workspace-link" disabled={loading}
+              aria-expanded={useWorkspaceCode}
+              onClick={() => { setUseWorkspaceCode(value => !value); setError(""); }}>
+              {useWorkspaceCode ? "Sign in with email only" : "Use a workspace code"}
+            </button>
 
             <div className="auth-security">
               <ShieldCheck size={17} />
@@ -1151,6 +1079,7 @@ function ProjectsView({
                 </span>
               </div>
 
+              <p className="muted">Manager: {project.manager_name || "Not available"}</p>
               <div className="project-card-footer">
                 <span className="muted">
                   Project ID: {String(project.id).slice(0, 8)}
@@ -1194,7 +1123,7 @@ function ProjectsView({
 
 /* ---------------- USERS ---------------- */
 
-function UsersView({ users, onCreate, onEdit, onUpdate }) {
+function UsersView({ users, currentUserId, onCreate, onEdit, onUpdate, onDelete, deletingUserId }) {
   return (
     <>
       <div className="section-heading">
@@ -1276,6 +1205,19 @@ function UsersView({ users, onCreate, onEdit, onUpdate }) {
                           {person.is_active === false
                             ? "Activate"
                             : "Deactivate"}
+                        </button>
+
+                        <button
+                          type="button"
+                          className="table-action danger"
+                          disabled={person.id === currentUserId || person.is_active !== false || !!deletingUserId}
+                          title={person.id === currentUserId ? "You cannot delete your own account" :
+                            person.is_active !== false ? "Deactivate this user before deleting" :
+                            "Permanently delete an unused account"}
+                          onClick={() => onDelete(person)}
+                        >
+                          <Trash2 size={15} />
+                          {deletingUserId === person.id ? "Deleting..." : "Delete"}
                         </button>
                       </div>
                     </td>
@@ -1400,11 +1342,17 @@ export default function Home() {
   const [editingProject, setEditingProject] = useState(null);
   const [editingTask, setEditingTask] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
+  const [deletingUserId, setDeletingUserId] = useState(null);
   const [selectedTask, setSelectedTask] = useState(null);
   const [submissionBusy, setSubmissionBusy] = useState(false);
 
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState("");
+
+  const [projectManagers, setProjectManagers] = useState([]);
+  const [managerLoading, setManagerLoading] = useState(false);
+  const [managerError, setManagerError] = useState("");
+  const [managerRetry, setManagerRetry] = useState(0);
 
   const [projectForm, setProjectForm] = useState({
     name: "",
@@ -1631,6 +1579,42 @@ export default function Home() {
     if (user) loadWorkspace();
   }, [user, loadWorkspace]);
 
+  /* Fetch every active Project Manager in this workspace, independently of the team list. */
+  useEffect(() => {
+    if (modal !== "project" || user?.role !== "admin") return;
+    let active = true;
+    setProjectManagers([]);
+    setManagerLoading(true);
+    setManagerError("");
+    async function loadManagers() {
+      try {
+        const managers = [];
+        for (let skip = 0; ; skip += 100) {
+          const page = await getUsers({ role: "project_manager", is_active: true, limit: 100, skip });
+          if (!active) return;
+          const items = getItems(page);
+          managers.push(...items);
+          if (items.length < 100) break;
+        }
+        if (active) {
+          const unique = [...new Map(managers.map(manager => [manager.id, manager])).values()];
+          unique.sort((a, b) => a.full_name.localeCompare(b.full_name));
+          setProjectManagers(unique);
+          setProjectForm(previous => ({
+            ...previous,
+            manager_id: unique.some(manager => manager.id === previous.manager_id) ? previous.manager_id : "",
+          }));
+        }
+      } catch (err) {
+        if (active) setManagerError(err.message || "Could not load Project Managers.");
+      } finally {
+        if (active) setManagerLoading(false);
+      }
+    }
+    loadManagers();
+    return () => { active = false; };
+  }, [modal, user?.id, user?.role, managerRetry]);
+
   /* Load developers for the selected project */
 
   useEffect(() => {
@@ -1677,18 +1661,8 @@ export default function Home() {
 
   function logout() {
     clearToken();
-
-    setUser(null);
-    setDashboard(null);
-    setProjects([]);
-    setTasks([]);
-    setUsers([]);
-    setActivity([]);
-    setProjectDevelopers([]);
-    setDeveloperLoading(false);
-    setActivePage("dashboard");
-    setError("");
-    setNotice("");
+    // Clear all company-specific state and pending requests before the next login.
+    window.location.reload();
   }
 
   function notify(message) {
@@ -1715,6 +1689,9 @@ export default function Home() {
   /* Project create and edit */
 
   function openProjectForm(project = null) {
+    setProjectManagers([]);
+    setManagerError("");
+    setManagerLoading(true);
     setEditingProject(project);
 
     setProjectForm(
@@ -1744,6 +1721,10 @@ export default function Home() {
     event.preventDefault();
 
     const name = projectForm.name.trim();
+    if (managerLoading || managerError || !projectManagers.some(manager => manager.id === projectForm.manager_id)) {
+      setError("Select an active Project Manager from your workspace.");
+      return;
+    }
 
     if (name.length < 2) {
       setError("Project name must contain at least 2 characters.");
@@ -2075,6 +2056,19 @@ export default function Home() {
     );
   }
 
+  async function permanentlyDeleteUser(person) {
+    if (deletingUserId || person.id === user?.id || person.is_active !== false) return;
+    if (!window.confirm(
+      `Permanently delete ${person.full_name}? This cannot be undone. Accounts with linked work or employee history cannot be deleted.`
+    )) return;
+    setDeletingUserId(person.id);
+    try {
+      await runAction(() => deleteUser(person.id), "Unused account deleted.");
+    } finally {
+      setDeletingUserId(null);
+    }
+  }
+
   /* Task filtering and sorting */
 
   const filteredTasks = useMemo(() => {
@@ -2297,7 +2291,7 @@ export default function Home() {
             </button>
 
             <div>
-              <span className="breadcrumb">Workspace / </span>
+              <span className="breadcrumb">{user.company_name || "Workspace"} / </span>
               <strong>{statusLabel(activePage)}</strong>
             </div>
           </div>
@@ -2645,6 +2639,9 @@ export default function Home() {
           {activePage === "users" && user.role === "admin" && (
             <UsersView
               users={users}
+              currentUserId={user.id}
+              deletingUserId={deletingUserId}
+              onDelete={permanentlyDeleteUser}
               onCreate={() => openUserForm()}
               onEdit={openUserForm}
               onUpdate={changeUserStatus}
@@ -2797,17 +2794,37 @@ export default function Home() {
             </div>
 
             <label className="field">
-              <span>Project manager ID</span>
-              <input
+              <span>Project manager</span>
+              <select
                 value={projectForm.manager_id}
-                onChange={(e) =>
-                  setProjectForm({
-                    ...projectForm,
-                    manager_id: e.target.value,
-                  })
-                }
-                placeholder="Manager user ID"
-              />
+                onChange={(e) => setProjectForm(previous => ({
+                  ...previous, manager_id: e.target.value,
+                }))}
+                disabled={managerLoading || !!managerError || projectManagers.length === 0}
+                required
+              >
+                <option value="">
+                  {managerLoading ? "Loading project managers..." : "Select a project manager"}
+                </option>
+                {projectManagers.map(manager => (
+                  <option key={manager.id} value={manager.id}>
+                    {manager.full_name} ({manager.email})
+                  </option>
+                ))}
+              </select>
+              {!managerLoading && !managerError && projectManagers.length === 0 && (
+                <small>No active Project Managers. Add one under Team members first.</small>
+              )}
+              {!managerLoading && !managerError && editingProject?.manager_id &&
+                !projectManagers.some(manager => manager.id === editingProject.manager_id) && (
+                <small>The previous manager is no longer active or eligible. Select a new manager.</small>
+              )}
+              {managerError && (
+                <div className="alert alert-error">
+                  {managerError}
+                  <button type="button" className="table-action" onClick={() => setManagerRetry(value => value + 1)}>Retry</button>
+                </div>
+              )}
             </label>
 
 <div className="modal-actions">
@@ -2819,7 +2836,7 @@ export default function Home() {
                 Cancel
               </Button>
 
-              <Button type="submit">
+              <Button type="submit" disabled={managerLoading || !!managerError || !projectManagers.some(manager => manager.id === projectForm.manager_id)}>
                 {editingProject ? "Save changes" : "Create project"}
               </Button>
             </div>

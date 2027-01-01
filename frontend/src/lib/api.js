@@ -34,6 +34,7 @@ export async function apiRequest(endpoint, options = {}) {
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...options,
+    cache: "no-store",
     headers,
   });
 
@@ -100,6 +101,12 @@ export function updateUser(userId, userData) {
   return apiRequest(`/api/admin/users/${userId}`, {
     method: "PATCH",
     body: JSON.stringify(userData),
+  });
+}
+
+export function deleteUser(userId) {
+  return apiRequest(`/api/admin/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
   });
 }
 

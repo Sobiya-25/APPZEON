@@ -7,6 +7,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
+from app.tenancy import TenantSession
+
 # APPZEON root directory
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 PROJECT_ROOT = BACKEND_DIR.parent
@@ -32,6 +34,7 @@ if DATABASE_URL:
 
     SessionLocal = sessionmaker(
         bind=engine,
+        class_=TenantSession,
         autoflush=False,
         autocommit=False,
         expire_on_commit=False,
@@ -48,6 +51,8 @@ def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
 
     try:
+        # Fail closed before processing any API request.
+        db.connection()
         yield db
     finally:
         db.close()

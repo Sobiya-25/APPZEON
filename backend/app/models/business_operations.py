@@ -1,5 +1,11 @@
 
 import sqlalchemy as s
+from app.tenancy import COMPANY_DEFAULT_SQL
+
+
+def company_column():
+    return s.Column("company_id", s.String(36), s.ForeignKey("companies.id"),
+                    nullable=False, index=True, server_default=s.text(COMPANY_DEFAULT_SQL))
 
 
 def define_tables(metadata):
@@ -21,6 +27,7 @@ def define_tables(metadata):
 
     def common():
         return [
+            company_column(),
             s.Column("id", s.Integer, primary_key=True),
             s.Column(
                 "version", s.Integer,
@@ -121,7 +128,7 @@ def define_tables(metadata):
         text("currency", 3),
         s.Column("amount", s.Numeric(14, 2), nullable=False),
         text("state", 20),
-        s.UniqueConstraint("request_id"),
+        s.UniqueConstraint("company_id", "request_id"),
         s.CheckConstraint("amount > 0"),
         s.CheckConstraint("due_date >= invoice_date"),
     )
@@ -140,7 +147,7 @@ def define_tables(metadata):
         s.Column("reversed_at", s.DateTime(timezone=True), nullable=True),
         fk("reversed_by", "users.id", nullable=True),
         text("reversal_reason", 1000, True),
-        s.UniqueConstraint("request_id"),
+        s.UniqueConstraint("company_id", "request_id"),
         s.CheckConstraint("amount > 0"),
     )
 
@@ -185,6 +192,7 @@ candidates.append_column(s.Column("extra_rounds", s.Integer, nullable=False, ser
 
 approvals = s.Table(
     "hr_hiring_approvals", Base.metadata,
+    company_column(),
     s.Column("id", s.Integer, primary_key=True),
     s.Column("version", s.Integer, nullable=False, server_default="1"),
     s.Column("candidate_id", s.Integer, s.ForeignKey("hr_candidates.id", ondelete="RESTRICT"), nullable=False, index=True),
@@ -198,3 +206,38 @@ approvals = s.Table(
     s.Column("admin_notes", s.Text, nullable=True),
     s.Index("uq_hr_pending_approval", "candidate_id", unique=True, postgresql_where=s.text("status = 'pending'")),
 )
+
+
+# Mirror the additive tenant constraints used by the Alembic revision.
+# The original foreign keys stay in place to retain existing delete behavior.
+import hashlib as _hashlib
+
+for _table in list(Base.metadata.tables.values()):
+    if _table.name == "companies":
+        continue
+    _pk = [c.name for c in _table.primary_key.columns]
+    _table.append_constraint(s.UniqueConstraint(
+        "company_id", *_pk, name=f"uq_{_table.name}_company_pk"
+    ))
+    for _fk in list(_table.foreign_key_constraints):
+        _target = _fk.referred_table
+        if _target.name == "companies":
+            _fk.name = f"fk_{_table.name}_company"
+            continue
+        _cols = [c.name for c in _fk.columns]
+        _refs = [e.column.name for e in _fk.elements]
+        _digest = _hashlib.sha256(f"{_table.name}:{','.join(_cols)}:{_target.name}".encode()).hexdigest()[:12]
+        _table.append_constraint(s.ForeignKeyConstraint(
+            ["company_id", *_cols],
+            [f"{_target.name}.company_id", *[f"{_target.name}.{c}" for c in _refs]],
+            name=f"fk_company_{_digest}", deferrable=True, initially="DEFERRED",
+        ))
+_digest = _hashlib.sha256(b"hr_interviews:reviewed_by:users").hexdigest()[:12]
+interviews.append_constraint(s.ForeignKeyConstraint(
+    ["company_id", "reviewed_by"], ["users.company_id", "users.id"],
+    name=f"fk_company_{_digest}", deferrable=True, initially="DEFERRED",
+))
+for _table in (invoices, payments):
+    for _constraint in _table.constraints:
+        if isinstance(_constraint, s.UniqueConstraint) and [c.name for c in _constraint.columns] == ["company_id", "request_id"]:
+            _constraint.name = f"uq_{_table.name}_company_request"

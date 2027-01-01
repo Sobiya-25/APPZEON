@@ -19,6 +19,7 @@ from sqlalchemy import LargeBinary
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+from app.tenancy import COMPANY_DEFAULT_SQL
 
 
 def new_id():
@@ -29,12 +30,28 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 
-class User(Base):
+class Company(Base):
+    __tablename__ = "companies"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    slug: Mapped[str] = mapped_column(String(63), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, server_default=sql_text("now()"))
+
+
+class CompanyOwned:
+    company_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("companies.id"),
+        nullable=False, index=True, server_default=sql_text(COMPANY_DEFAULT_SQL),
+    )
+
+
+class User(CompanyOwned, Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     full_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    __table_args__ = (UniqueConstraint("company_id", "email", name="uq_users_company_email"),)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(30), index=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -48,7 +65,7 @@ class User(Base):
 )
 
 
-class Project(Base):
+class Project(CompanyOwned, Base):
     __tablename__ = "projects"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -70,7 +87,7 @@ class Project(Base):
     )
 
 
-class ProjectMember(Base):
+class ProjectMember(CompanyOwned, Base):
     __tablename__ = "project_members"
 
     __table_args__ = (
@@ -89,7 +106,7 @@ class ProjectMember(Base):
     )
 
 
-class Task(Base):
+class Task(CompanyOwned, Base):
     __tablename__ = "tasks"
 
     __table_args__ = (
@@ -198,7 +215,7 @@ class Task(Base):
     )
 
 
-class TaskComment(Base):
+class TaskComment(CompanyOwned, Base):
     __tablename__ = "task_comments"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -214,7 +231,7 @@ class TaskComment(Base):
     )
 
 
-class ActivityLog(Base):
+class ActivityLog(CompanyOwned, Base):
     __tablename__ = "activity_logs"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -228,7 +245,7 @@ class ActivityLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
-class PasswordReset(Base):
+class PasswordReset(CompanyOwned, Base):
     __tablename__ = "password_resets"
 
     __table_args__ = (
@@ -296,7 +313,7 @@ class PasswordReset(Base):
         default=utc_now,
         nullable=False,
     )
-class Notification(Base):
+class Notification(CompanyOwned, Base):
     __tablename__ = "notifications"
 
     id: Mapped[str] = mapped_column(
@@ -353,7 +370,7 @@ class Notification(Base):
         nullable=False,
     )
 
-class AttendanceRecord(Base):
+class AttendanceRecord(CompanyOwned, Base):
     __tablename__ = "attendance_records"
 
     __table_args__ = (
@@ -402,7 +419,7 @@ class AttendanceRecord(Base):
     )
 
 
-class LeaveRequest(Base):
+class LeaveRequest(CompanyOwned, Base):
     __tablename__ = "leave_requests"
 
     __table_args__ = (
@@ -481,7 +498,7 @@ class LeaveRequest(Base):
         nullable=False,
     )
 
-class TaskAttachment(Base):
+class TaskAttachment(CompanyOwned, Base):
     __tablename__ = "task_attachments"
 
     __table_args__ = (
@@ -542,7 +559,7 @@ class TaskAttachment(Base):
 
 
 
-class TaskSubmission(Base):
+class TaskSubmission(CompanyOwned, Base):
     __tablename__ = "task_submissions"
 
     id: Mapped[str] = mapped_column(
@@ -592,7 +609,7 @@ class TaskSubmission(Base):
 
 
 
-class DailyWorkReport(Base):
+class DailyWorkReport(CompanyOwned, Base):
     __tablename__ = "daily_work_reports"
 
     __table_args__ = (
@@ -673,7 +690,7 @@ class DailyWorkReport(Base):
 
 
 
-class TaskTimeSession(Base):
+class TaskTimeSession(CompanyOwned, Base):
     __tablename__ = "task_time_sessions"
 
     __table_args__ = (
@@ -776,7 +793,7 @@ class TaskTimeSession(Base):
 
 
 
-class PersonalTodo(Base):
+class PersonalTodo(CompanyOwned, Base):
     __tablename__ = "personal_todos"
 
     __table_args__ = (
@@ -865,7 +882,7 @@ class PersonalTodo(Base):
 
 
 
-class EmployeeProfile(Base):
+class EmployeeProfile(CompanyOwned, Base):
     __tablename__ = "employee_profiles"
 
     __table_args__ = (
@@ -978,7 +995,7 @@ class EmployeeProfile(Base):
 
 
 
-class EmployeeProfilePhoto(Base):
+class EmployeeProfilePhoto(CompanyOwned, Base):
     __tablename__ = "employee_profile_photos"
 
     __table_args__ = (
@@ -1008,7 +1025,7 @@ class EmployeeProfilePhoto(Base):
     )
 
 
-class Client(Base):
+class Client(CompanyOwned, Base):
     __tablename__ = "clients"
 
     __table_args__ = (
@@ -1099,7 +1116,7 @@ class Client(Base):
         nullable=False,
     )
 
-class ClientProjectLink(Base):
+class ClientProjectLink(CompanyOwned, Base):
     __tablename__ = "client_project_links"
 
     project_id: Mapped[str] = mapped_column(
@@ -1125,7 +1142,7 @@ class ClientProjectLink(Base):
 from decimal import Decimal
 from sqlalchemy import Numeric
 
-class ClientRequirement(Base):
+class ClientRequirement(CompanyOwned, Base):
     __tablename__ = "client_requirements"
 
     __table_args__ = (
@@ -1252,7 +1269,7 @@ class ClientRequirement(Base):
 
 # ROLE-BASED MEETING SCHEDULER
 
-class BusinessMeeting(Base):
+class BusinessMeeting(CompanyOwned, Base):
     __tablename__ = "business_meetings"
 
     __table_args__ = (
@@ -1364,7 +1381,7 @@ class BusinessMeeting(Base):
     )
 
 
-class MeetingParticipant(Base):
+class MeetingParticipant(CompanyOwned, Base):
     __tablename__ = "meeting_participants"
 
     __table_args__ = (
@@ -1419,7 +1436,7 @@ from datetime import time as PlannerTime
 from sqlalchemy import Time as PlannerTimeType
 
 
-class AdminPlanItem(Base):
+class AdminPlanItem(CompanyOwned, Base):
     __tablename__ = "admin_plan_items"
 
     __table_args__ = (
