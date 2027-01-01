@@ -120,6 +120,8 @@ class ProjectResponse(BaseModel):
     end_date: date | None
     manager_id: str
 
+    manager_name: str | None = None
+
     # Kept in the response for existing project-membership display
     # and frontend compatibility. It is NOT accepted in create/update.
     developer_ids: list[str]

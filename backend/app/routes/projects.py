@@ -74,6 +74,7 @@ def project_to_response(
         .order_by(ProjectMember.added_at.asc())
     ).all()
 
+    manager = db.get(User, project.manager_id)
     return ProjectResponse(
         id=project.id,
         name=project.name,
@@ -82,6 +83,7 @@ def project_to_response(
         start_date=project.start_date,
         end_date=project.end_date,
         manager_id=project.manager_id,
+        manager_name=manager.full_name if manager else None,
         developer_ids=list(developer_ids),
         created_by=project.created_by,
         created_at=project.created_at,

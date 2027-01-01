@@ -494,3 +494,8 @@ td small { display: block; max-width: 270px; margin-top: 5px; overflow: hidden; 
   background: #d4c4e8;
   border-radius: 10px;
 }
+
+.auth-workspace-link { border: 0; background: transparent; color: var(--purple-dark); display: block; padding: 10px 0; margin: 8px auto 0; font-size: 12px; font-weight: 700; cursor: pointer; }
+.auth-workspace-link:hover { text-decoration: underline; }
+
+.table-action.danger:disabled { opacity: .48; cursor: not-allowed; }

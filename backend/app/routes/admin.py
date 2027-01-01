@@ -1,14 +1,15 @@
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import func, literal, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.permissions import require_admin
 from app.core.security import hash_password
-from app.database import get_db
-from app.models.entities import EmployeeProfile
+from app.database import Base, get_db
+from app.models.entities import EmployeeProfile, EmployeeProfilePhoto
 from app.models.entities import ActivityLog, User
+from app.models import business_operations as _business_operations  # register HR/finance metadata
 from app.schemas.user import (
     UserCreateRequest,
     UserListResponse,
@@ -54,7 +55,7 @@ def list_users(
         query = query.where(User.is_active == is_active)
 
     query = (
-        query.order_by(User.created_at.desc())
+        query.order_by(User.created_at.desc(), User.id.desc())
         .offset(skip)
         .limit(limit)
     )
@@ -265,3 +266,146 @@ def update_user(
         )
 
     return target_user
+
+
+# Deactivation is the normal lifecycle operation for employees with history.
+# Permanent deletion is deliberately restricted to unused inactive accounts.
+# These two child rows contain only account setup/authentication data.
+_ACCOUNT_ONLY_REFERENCES = {
+    ("employee_profiles", "user_id"),
+    ("password_resets", "user_id"),
+}
+
+
+def _user_history_reference_columns():
+    """All modeled references to users.id (including composite tenant FKs)."""
+    references = {}
+    for table in Base.metadata.tables.values():
+        for fk in table.foreign_keys:
+            if fk.column.table is not User.__table__ or fk.column.name != "id":
+                continue
+            key = (table.name, fk.parent.name)
+            if key not in _ACCOUNT_ONLY_REFERENCES:
+                references[key] = fk.parent
+    return references
+
+
+def _database_user_reference_keys(db: Session) -> set[tuple[str, str]]:
+    """Fail closed if a new database FK has not been covered by this guard."""
+    rows = db.execute(text("""
+        SELECT ns.nspname, cl.relname, local_col.attname
+        FROM pg_catalog.pg_constraint AS con
+        JOIN pg_catalog.pg_class AS cl ON cl.oid = con.conrelid
+        JOIN pg_catalog.pg_namespace AS ns ON ns.oid = cl.relnamespace
+        CROSS JOIN LATERAL unnest(con.conkey, con.confkey) AS refs(local_num, foreign_num)
+        JOIN pg_catalog.pg_attribute AS local_col
+          ON local_col.attrelid = con.conrelid AND local_col.attnum = refs.local_num
+        JOIN pg_catalog.pg_attribute AS foreign_col
+          ON foreign_col.attrelid = con.confrelid AND foreign_col.attnum = refs.foreign_num
+        WHERE con.contype = 'f' AND con.confrelid = 'public.users'::regclass
+          AND foreign_col.attname = 'id'
+    """)).all()
+    return {(table if schema == "public" else f"{schema}.{table}", column)
+            for schema, table, column in rows}
+
+
+def _has_business_history(db: Session, target: User) -> bool:
+    references = _user_history_reference_columns()
+    if _database_user_reference_keys(db) - _ACCOUNT_ONLY_REFERENCES != set(references):
+        raise HTTPException(
+            409, "Account deletion is unavailable because the database relationships "
+            "need to be verified. Keep the account inactive.",
+        )
+    # RLS still scopes every table. One SQL statement covers original FKs,
+    # nullable audit/assignment links and new same-company foreign keys.
+    checks = [
+        select(literal(1)).select_from(column.table).where(
+            column == target.id,
+            column.table.c.company_id == target.company_id,
+        ).exists()
+        for column in references.values()
+    ]
+    if checks and db.scalar(select(or_(*checks))):
+        return True
+
+    # A newly created user gets a blank employee profile automatically.
+    # Preserve populated profiles, uploaded photos and edited profile records.
+    profile = db.scalar(
+        select(EmployeeProfile).where(
+            EmployeeProfile.user_id == target.id,
+            EmployeeProfile.company_id == target.company_id,
+        ).with_for_update()
+    )
+    if profile is None:
+        return False
+    if profile.version != 1 or profile.skills:
+        return True
+    ignored = {"id", "company_id", "user_id", "skills", "version", "created_at", "updated_at"}
+    if any(
+        getattr(profile, column.name) is not None
+        for column in EmployeeProfile.__table__.columns
+        if column.name not in ignored
+    ):
+        return True
+    return bool(db.scalar(
+        select(EmployeeProfilePhoto.profile_id).where(
+            EmployeeProfilePhoto.company_id == target.company_id,
+            EmployeeProfilePhoto.profile_id == profile.id,
+        ).limit(1)
+    ))
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(
+    user_id: str,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    if user_id == current_admin.id:
+        raise HTTPException(400, "You cannot delete your own Admin account.")
+
+    # The lock prevents new immediate FK references to this user while we
+    # inspect and remove it. Deferred foreign keys are checked at commit.
+    target = db.scalar(select(User).where(
+        User.id == user_id,
+        User.company_id == current_admin.company_id,
+    ).with_for_update())
+    if target is None:
+        raise HTTPException(404, "User not found.")
+    if target.is_active:
+        raise HTTPException(409, "Deactivate this account before deleting it.")
+
+    # Always preserve at least one active company administrator. The caller
+    # normally is one, but verify again before removing an inactive admin.
+    if target.role == "admin":
+        active_admin = db.scalar(select(User.id).where(
+            User.company_id == target.company_id,
+            User.role == "admin",
+            User.is_active.is_(True),
+            User.id != target.id,
+        ).limit(1))
+        if active_admin is None:
+            raise HTTPException(409, "An active Admin account must remain.")
+
+    if _has_business_history(db, target):
+        raise HTTPException(
+            409,
+            "This account has linked work or employee history and cannot be permanently deleted. Keep it inactive to preserve those records.",
+        )
+
+    try:
+        db.add(ActivityLog(
+            user_id=current_admin.id,
+            action="user_deleted",
+            entity_type="user",
+            entity_id=target.id,
+            details=f"Admin permanently removed an unused inactive {target.role} account.",
+        ))
+        # The existing database cascades remove the blank profile/reset data;
+        # the login routing trigger removes the old email mapping.
+        db.delete(target)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "The account has linked records. Keep it inactive instead.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -2,6 +2,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class RegisterRequest(BaseModel):
+    company_name: str = Field(min_length=2, max_length=150)
+    company_slug: str = Field(min_length=3, max_length=63, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     full_name: str = Field(min_length=2, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
@@ -23,6 +25,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    company_slug: str | None = Field(default=None, min_length=3, max_length=63, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
 
@@ -39,6 +42,9 @@ class UserResponse(BaseModel):
     full_name: str
     email: EmailStr
     role: str
+    company_id: str
+    company_name: str
+    company_slug: str
 
 
 class TokenResponse(BaseModel):

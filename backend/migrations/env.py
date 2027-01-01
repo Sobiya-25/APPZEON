@@ -42,7 +42,7 @@ import app.models.business_operations
 target_metadata = Base.metadata
 
 # Read database URL from environment
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("TASKORA_MIGRATION_DATABASE_URL") or os.getenv("DATABASE_URL")
 
 if DATABASE_URL:
     config.set_main_option(

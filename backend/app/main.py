@@ -1,7 +1,8 @@
 
 import os
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from app.database import get_db
 from fastapi.middleware.cors import CORSMiddleware
 
 # Authentication and user management
@@ -60,6 +61,14 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def prevent_private_response_caching(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # Register API routers
 app.include_router(auth_router)
 app.include_router(admin_router)
@@ -96,7 +105,7 @@ def home():
 
 # Health check endpoint
 @app.get("/health", tags=["System"])
-def health_check():
+def health_check(db=Depends(get_db)):
     return {
         "application": "APPZEON",
         "status": "healthy",
